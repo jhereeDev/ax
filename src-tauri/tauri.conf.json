@@ -1,0 +1,54 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AX",
+  "version": "0.6.1",
+  "identifier": "dev.scalelabs.leanide",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AX",
+        "width": 1380,
+        "height": 880,
+        "minWidth": 900,
+        "minHeight": 640
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'self' blob:; form-action 'none'; worker-src 'self'",
+      "devCsp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420; img-src 'self' data: blob:; font-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'self' blob:; form-action 'none'; worker-src 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/ax/icon.ico",
+      "icons/ax/icon.png"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": false
+      }
+    },
+    "resources": {
+      "resources/lean-ide-bridge": "lean-ide-bridge",
+      "../LICENSE": "LICENSE",
+      "../THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES.txt",
+      "../third_party/rust-COPYRIGHT-library.html": "rust-COPYRIGHT-library.html",
+      "../third_party/musl-COPYRIGHT": "musl-COPYRIGHT"
+    }
+  }
+}

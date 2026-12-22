@@ -1,0 +1,55 @@
+[package]
+autobins = false
+name = "lean-ide"
+version = "0.6.1"
+description = "A Windows coding workspace for real AI CLI terminals"
+license = "MIT"
+repository = "https://github.com/jhereeDev/ax"
+edition = "2021"
+
+[lib]
+name = "lean_ide"
+
+[[bin]]
+name = "lean-ide"
+path = "src/main.rs"
+required-features = ["desktop"]
+
+[[bin]]
+name = "lean-ide-bridge"
+path = "src/bin/bridge.rs"
+required-features = ["bridge"]
+
+[features]
+bridge = []
+default = ["desktop"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-single-instance"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+portable-pty = "0.9"
+dunce = "1"
+notify = "8"
+serde_json = "1"
+url = "2"
+sha2 = "0.10"
+fs2 = "0.4"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+tauri = { version = "2", optional = true , features = [] }
+tauri-plugin-dialog = { version = "2", optional = true }
+tauri-plugin-single-instance = { version = "2", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_LibraryLoader", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Wdk_System_SystemServices"] }
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true , features = [] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
