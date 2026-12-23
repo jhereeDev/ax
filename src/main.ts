@@ -257,7 +257,7 @@ async function closeProject() {
     await invoke('close_workspace');
     // Nothing unsaved is left here, so the next start must not offer this project's old snapshot.
     root = ''; watchGeneration++; watchAvailable = false; wslDisconnected = false; $('wsl-connection').hidden = true;
-    agents?.workspaceChanged(); forgetView(); renderProfiles(appSettings.get()); showProject(); $('change-count').textContent = '0'; $('file-list').innerHTML = '<p class="aside-note">No folder open.</p>';
+    agents?.workspaceChanged(); forgetView(); renderProfiles(appSettings.get()); showProject(); $('change-count').textContent = '0'; $('directory-path').textContent = ''; $('status-branch').hidden = true; $('file-list').innerHTML = '<p class="aside-note">No folder open.</p>';
     try { await recovery.discard(); } finally { recovery.enable(); } notice('Project closed.');
   } catch (e) { notice(e, true); }
   finally { switching = false; $('source').inert = false; buttons(); renderWelcome(); }
@@ -329,7 +329,7 @@ const reviewed = new Map<string, string>();
 async function readChange(path: string): Promise<Change2> {
   try {
     const data = await invoke<{ original: string; current: string; review: string } | null>('git_compare', { path });
-    if (data && typeof data.current === 'string') { reviewed.set(`${data.original}\0${data.current}`, data.review); while (reviewed.size > 24) reviewed.delete(reviewed.keys().next().value!); }
+    if (data && typeof data.current === 'string') { reviewed.delete(`${data.original}\0${data.current}`); reviewed.set(`${data.original}\0${data.current}`, data.review); while (reviewed.size > 24) reviewed.delete(reviewed.keys().next().value!); }
     if (data && typeof data.current === 'string') return { text: data.current, original: data.original };
   } catch { /* The patch below reports the real problem, if there is one. */ }
   return { text: await invoke<string>('git_diff', { path }) };
@@ -359,7 +359,11 @@ $('review-next').onclick = () => editor?.stepChange(1); $('review-previous').onc
 $('review-open').onclick = () => { const tab = editor?.snapshot(); if (tab) void showFile(tab.path, false); };
 $('review-stage').onclick = async () => {
   const tab = editor?.snapshot(); if (!tab) return; const accept = $('review-stage').textContent !== 'Accepted ✓';
-  try { await invoke('git_stage', { path: tab.path, staged: accept, workspaceRoot: root, reviewed: accept ? reviewId(tab.text) : undefined }); await refresh(); if (accept) await showNextChange(tab.path); }
+  try {
+    const seen = reviewId(tab.text);
+    // Files shown only as a patch are staged as they are; a reviewed file must match what was shown.
+    if (accept && editor?.review() && !seen) throw Error('Check this change again before accepting it.');
+    await invoke('git_stage', { path: tab.path, staged: accept, workspaceRoot: root, reviewed: accept ? seen : undefined }); await refresh(); if (accept) await showNextChange(tab.path); }
   catch (e) { await reloadActive(true); notice(e, true); }
 };
 $('review-revert').onclick = async () => {
@@ -535,7 +539,7 @@ $('open-wsl').onclick=async()=>{
  if(previewGuard()||switching||closing)return;
  const dialog=$<HTMLDialogElement>('wsl-dialog');$('wsl-error').textContent='Loading distributions…';
  $<HTMLButtonElement>('wsl-open').disabled=true;dialog.showModal();
- try{const names=await invoke<string[]>('list_wsl_distributions');const select=$<HTMLSelectElement>('wsl-distro');select.replaceChildren();for(const name of names){const option=document.createElement('option');option.value=option.textContent=name;select.append(option);}$('wsl-error').textContent=names.length?'':'No WSL distributions are installed.';$<HTMLButtonElement>('wsl-open').disabled=!names.length;}
+ try{const names=await invoke<string[]>('list_wsl_distributions');const select=$<HTMLSelectElement>('wsl-distro');select.replaceChildren();for(const name of names){const option=document.createElement('option');option.value=option.textContent=name;select.append(option);}const last=[root,...recentProjects().map(p=>p.path)].map(p=>/^wsl:\/\/([^/]+)/.exec(p)?.[1]).find(name=>name&&names.includes(name));if(last)select.value=last;$('wsl-error').textContent=names.length?'':'No WSL distributions are installed.';$<HTMLButtonElement>('wsl-open').disabled=!names.length;}
  catch(e){$('wsl-error').textContent=String(e);}
 };
 $('wsl-cancel').onclick=()=>$<HTMLDialogElement>('wsl-dialog').close();

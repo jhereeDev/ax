@@ -665,7 +665,7 @@ async fn start_terminal(
         let peers=if matches!(profile.as_str(),"claude"|"codex")&&!login.unwrap_or(false){
             agent_commands::core(&app).and_then(|core|core.registry.list()).map(|list|list.accounts).unwrap_or_else(|e|{tools_warning=Some(format!("Peer accounts unavailable: {e}"));vec![]}).into_iter().map(|v|v.account).filter(|a|a.runtime==runtime&&matches!(a.provider.as_str(),"claude"|"codex")&&account.as_ref().is_none_or(|primary|primary.id!=a.id)).take(8).collect::<Vec<_>>()
         }else{vec![]};
-        let mut peer_references=agent_commands::PeerReferences::reserve(&app,id,&peers);
+        let mut peer_references=agent_commands::PeerReferences::reserve(&app,id,&peers)?;
         if let Some(r)=remote(&state){
           {let mut slots=r.events.lock().unwrap();if slots.disconnected{return Err("WSL disconnected. Reopen the folder.".into());}if slots.terminals.contains_key(&id){return Err("Terminal id already exists.".into());}slots.terminals.insert(id,(output,lifecycle));slots.starting.insert(id);}
           drop(switching);

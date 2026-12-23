@@ -26,7 +26,7 @@ test('close project stops terminals, clears the window and forgets its snapshot'
  await opened(page,{accounts:1});await page.keyboard.press('F10');await expect(page.locator('.pane-status')).toHaveText('Ready');
  await action(page,'close-project');await page.locator('#leave-cancel').click();await expect(page.locator('.terminal-pane')).toHaveCount(1);
  await action(page,'close-project');await page.locator('#leave-here').click();
- await expect(page.locator('#workspace-name')).toContainText('No folder open');await expect(page.locator('.terminal-pane')).toHaveCount(0);await expect(page.locator('.tree-row')).toHaveCount(0);
+ await expect(page.locator('#workspace-name')).toContainText('No folder open');await expect(page.locator('.terminal-pane')).toHaveCount(0);await expect(page.locator('.tree-row')).toHaveCount(0);await expect(page.locator('#directory-path')).toBeEmpty();
  expect(await calls(page,'close_workspace')).toHaveLength(1);await page.waitForTimeout(700);expect(await page.evaluate(()=>(window as any).recovery)).toBe('');
  await expect(page.locator('.recent-project').first()).toContainText('fixture');
 });
@@ -45,7 +45,8 @@ test('recent projects open from the welcome page; a missing folder is dropped',a
 });
 test('review shows both sides, counts and lets each file be accepted or reverted',async({page})=>{
  await opened(page);await page.keyboard.press('F7');await expect(page.locator('#review-bar')).toBeVisible();await expect(page.locator('#review-stats')).toHaveText('+2−1');
- await expect(page.locator('.cm-deletedChunk')).toContainText('const a = 0;');await expect(page.locator('#review-position')).toContainText('file 1 of 2');
+ await expect(page.locator('.cm-deletedChunk')).toContainText('const a = 0;');
+ const left=(selector:string)=>page.locator(selector).first().evaluate(e=>{const r=document.createRange();r.selectNodeContents(e);return Math.round(r.getBoundingClientRect().left);});expect(await left('.cm-deletedLine')).toBe(await left('.cm-line'));await expect(page.locator('#review-position')).toContainText('file 1 of 2');
  await page.locator('#review-stage').click();await expect(page.locator('#source-title')).toContainText('b.ts');expect((await calls(page,'git_stage'))[0]).toMatchObject({path:'a.ts',staged:true,reviewed:'seen:const a = 1;\nconst b = 2;\n'});
  await page.locator('#review-revert').click();await expect(page.locator('#discard-description')).toContainText('.lean-ide-trash');await page.locator('#discard-no').click();expect(await calls(page,'git_revert')).toHaveLength(0);
  await page.locator('#review-revert').click();await page.locator('#discard-yes').click();await expect(page.locator('.toast')).toContainText('Reverted b.ts');expect((await calls(page,'git_revert'))[0]).toMatchObject({path:'b.ts',expected:'seen:let x = 1;\n'});

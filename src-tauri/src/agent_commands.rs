@@ -3,20 +3,27 @@ use super::*;
 #[path="chat_commands.rs"] pub mod chat;
 use lean_ide::{agent_accounts::{Account,AccountList,Registry},agent_engine::{Engine,Run,RunState,Runtime,StartSpec,Workflow},agent_runtime::NativeRuntime};
 #[derive(Default)]
-pub struct AgentState { core:Mutex<Option<Arc<Core>>>, pub terminals:Mutex<HashMap<u64,String>>, pub peer_refs:Mutex<HashMap<u64,Vec<String>>>, pub failed_cleanup:Mutex<HashMap<u64,String>>, uses:Mutex<Option<lean_ide::windows::AccountUses>> }
+pub struct AgentState { core:Mutex<Option<Arc<Core>>>, pub terminals:Mutex<HashMap<u64,String>>, pub peer_refs:Mutex<HashMap<u64,Vec<String>>>, pub failed_cleanup:Mutex<HashMap<u64,String>>, uses:Mutex<Option<lean_ide::windows::AccountUses>>, starting:Mutex<Vec<String>> }
 /// Other AX windows are other processes, so each window holds a shared file lock per account it uses.
 fn with_uses<T>(app:&tauri::AppHandle,f:impl FnOnce(&mut lean_ide::windows::AccountUses)->Result<T,String>)->Result<T,String>{let state=app.state::<AgentState>();let mut uses=state.uses.lock().map_err(|_|"Account use lock failed")?;if uses.is_none(){*uses=Some(lean_ide::windows::AccountUses::open(&app.path().app_data_dir().map_err(|e|e.to_string())?)?);}f(uses.as_mut().unwrap())}
-fn hold_workflow(app:&tauri::AppHandle,workflow:&Workflow)->Result<(),String>{with_uses(app,|uses|{for step in &workflow.steps{uses.hold(&step.account_id)?;for id in &step.fallback_account_ids{uses.hold(id)?;}}Ok(())})}
+/// Keeps a workflow's accounts held until the engine lists the run as active.
+struct WorkflowHold {app:tauri::AppHandle,ids:Vec<String>}
+impl Drop for WorkflowHold {fn drop(&mut self){let state=self.app.state::<AgentState>();let mut starting=state.starting.lock().unwrap();for id in &self.ids{if let Some(at)=starting.iter().position(|v|v==id){starting.swap_remove(at);}}}}
+fn hold_workflow(app:&tauri::AppHandle,workflow:&Workflow)->Result<WorkflowHold,String>{with_uses(app,|uses|{
+ let ids:Vec<String>=workflow.steps.iter().flat_map(|s|std::iter::once(&s.account_id).chain(&s.fallback_account_ids)).cloned().collect();
+ for id in &ids{uses.hold(id)?;}
+ app.state::<AgentState>().starting.lock().unwrap().extend(ids.iter().cloned());Ok(WorkflowHold{app:app.clone(),ids})
+})}
 /// Let other windows edit accounts this one has stopped using.
-pub fn refresh_uses(app:&tauri::AppHandle){if chat::active(app){return;}let _=with_uses(app,|uses|{let state=app.state::<AgentState>();let mut used:std::collections::HashSet<String>=state.terminals.lock().unwrap().values().cloned().collect();used.extend(state.peer_refs.lock().unwrap().values().flatten().cloned());if let Some(core)=state.core.lock().unwrap().as_ref(){for run in core.engine.summaries(){if matches!(run.state,RunState::Preparing|RunState::Running|RunState::Pausing|RunState::Cancelling|RunState::Applying|RunState::Recovering|RunState::Deleting){for step in &run.workflow.steps{used.insert(step.account_id.clone());used.extend(step.fallback_account_ids.iter().cloned());}}}}uses.keep(&used);Ok(())});}
+pub fn refresh_uses(app:&tauri::AppHandle){if chat::active(app){return;}let _=with_uses(app,|uses|{let state=app.state::<AgentState>();let mut used:std::collections::HashSet<String>=state.terminals.lock().unwrap().values().cloned().collect();used.extend(state.peer_refs.lock().unwrap().values().flatten().cloned());used.extend(state.starting.lock().unwrap().iter().cloned());if let Some(core)=state.core.lock().unwrap().as_ref(){for run in core.engine.summaries(){if matches!(run.state,RunState::Preparing|RunState::Running|RunState::Pausing|RunState::Cancelling|RunState::Applying|RunState::Recovering|RunState::Deleting){for step in &run.workflow.steps{used.insert(step.account_id.clone());used.extend(step.fallback_account_ids.iter().cloned());}}}}uses.keep(&used);Ok(())});}
 pub fn forget_peers(app:&tauri::AppHandle,id:u64){app.state::<AgentState>().peer_refs.lock().unwrap().remove(&id);refresh_uses(app);}
 pub struct PeerReferences {app:tauri::AppHandle,id:u64,keep:bool}
 impl PeerReferences {
- pub fn reserve(app:&tauri::AppHandle,id:u64,peers:&[Account])->Self {
+ pub fn reserve(app:&tauri::AppHandle,id:u64,peers:&[Account])->Result<Self,String> {
   // Recorded under the same lock that refresh_uses takes, so a new hold is never dropped as unused.
-  let _=with_uses(app,|uses|{for peer in peers{let _=uses.hold(&peer.id);}
-  app.state::<AgentState>().peer_refs.lock().unwrap().insert(id,peers.iter().map(|p|p.id.clone()).collect());Ok(())});
-  Self{app:app.clone(),id,keep:false}
+  with_uses(app,|uses|{for peer in peers{uses.hold(&peer.id)?;}
+  app.state::<AgentState>().peer_refs.lock().unwrap().insert(id,peers.iter().map(|p|p.id.clone()).collect());Ok(())})?;
+  Ok(Self{app:app.clone(),id,keep:false})
  }
  pub fn retain(&mut self){self.keep=true;}
 }
@@ -87,7 +94,7 @@ pub async fn agent_run_get(id:String,app:tauri::AppHandle,window:tauri::WebviewW
 #[tauri::command]
 pub async fn agent_run_start(task:String,workflow:Workflow,app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<Run,String>{main_only(&window)?;tauri::async_runtime::spawn_blocking(move||{
  let state=app.state::<AppState>();let _switch=state.switch.lock().unwrap();if chat::active(&app){return Err("Wait for chat to finish.".into());}if state.cleaning.load(Ordering::Acquire){return Err("Workspace is closing.".into());}
- let spec=StartSpec{workspace:root(&app)?,task,workflow};no_terminal_conflict(&app,&spec)?;let core=core(&app)?;let workflow=spec.workflow.clone();hold_workflow(&app,&workflow)?;let runtime=runtime(&app,&core,&spec)?;let run=core.engine.start(spec,runtime)?;hold_workflow(&app,&workflow)?;Ok(run)
+ let spec=StartSpec{workspace:root(&app)?,task,workflow};no_terminal_conflict(&app,&spec)?;let core=core(&app)?;let _hold=hold_workflow(&app,&spec.workflow)?;let runtime=runtime(&app,&core,&spec)?;core.engine.start(spec,runtime)
  }).await.map_err(|e|e.to_string())?}
 #[tauri::command]
 pub async fn agent_run_control(id:String,action:String,account_id:Option<String>,allow_paid:Option<bool>,review_hash:Option<String>,app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{main_only(&window)?;tauri::async_runtime::spawn_blocking(move||{
@@ -95,7 +102,7 @@ pub async fn agent_run_control(id:String,action:String,account_id:Option<String>
  match action.as_str(){"pause"=>core.engine.pause(&id),"cancel"=>core.engine.cancel(&id),"reject"=>core.engine.reject(&id),"resume"|"approve"|"recover"|"revise"|"reviewAnyway"|"continueFindings"|"useFallback"|"reviewAgain"|"delete"=>{
  let state=app.state::<AppState>();let _switch=state.switch.lock().unwrap();if chat::active(&app){return Err("Wait for chat to finish.".into());}if state.cleaning.load(Ordering::Acquire){return Err("Workspace is closing.".into());}
  let run=core.engine.get(&id)?;if action!="delete" && root(&app)?!=run.workspace{return Err("Open this run's original workspace before resuming or applying.".into());}
- let spec=StartSpec{workspace:run.workspace.clone(),task:run.task.clone(),workflow:run.workflow.clone()};if matches!(action.as_str(),"resume"|"revise"|"continueFindings"|"useFallback"|"reviewAgain"){no_terminal_conflict(&app,&spec)?;hold_workflow(&app,&spec.workflow)?;}
+ let mut _hold=None;let spec=StartSpec{workspace:run.workspace.clone(),task:run.task.clone(),workflow:run.workflow.clone()};if matches!(action.as_str(),"resume"|"revise"|"continueFindings"|"useFallback"|"reviewAgain"){no_terminal_conflict(&app,&spec)?;_hold=Some(hold_workflow(&app,&spec.workflow)?);}
  if action=="reviewAnyway"{return core.engine.review_anyway(&id).map(|_|());}
  let runtime:Arc<dyn Runtime>=if action=="recover"||action=="delete"||action=="approve" {
   saved_runtime(&app,&core,&spec)?

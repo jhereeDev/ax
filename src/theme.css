@@ -101,3 +101,7 @@ dialog[open]{animation:rise .14s ease-out}@keyframes rise{from{opacity:0;transfo
 .agents-saved,.agents-note{font-size:12px;color:var(--muted)}.agents-saved>summary,.agents-note>summary{cursor:pointer}.agents-run-bar{display:flex;align-items:flex-start;gap:16px;margin:16px 0 26px}.agents-run-bar details{padding-top:8px;flex:1}
 .agents-accounts h3{font-size:13px;margin:0 0 4px}.agents-host-close{border-radius:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
+
+/* Removed lines line up with the code around them. */
+#source .cm-deletedChunk{padding-left:0}
+#source .cm-deletedChunk .cm-deletedLine{padding-left:6px}
