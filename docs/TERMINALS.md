@@ -2,6 +2,24 @@
 
 Use **Maximize terminals** to hide the upper editor/workflow area while retaining your terminal panes. Restore with the same control.
 
+## Launch, status and sending code
+
+**Launch AIs** (F10) starts each chosen account that is not already open and arranges the panes. Without accounts it starts one Claude and one Codex terminal. Use the command palette to choose which accounts it opens.
+
+Each pane shows **Working**, **Ready** or **Needs you**. AX reads this from the terminal title, progress signals and the prompts on screen, so a CLI update can make it wrong; the terminal itself is always the truth. F8 moves to the next AI that needs you.
+
+Ctrl+L pastes the selected code, with its file and line numbers, into an AI terminal. AX does not press Enter. It inserts only when it can see the CLI's message box and no question; otherwise it copies the code to your clipboard. Look at the pane before you press Enter, because a CLI can open a prompt at any moment.
+
+## Projects and windows
+
+Each window holds one project and runs as its own process, with its own drafts and workflow history. Accounts, settings and handoff records are shared. Opening another project while terminals are running asks whether to use a new window or stop them first.
+
+## Reviewing changes
+
+F7 opens the changed files against the last commit. **Accept** stages the file in Git. **Revert** restores the last commit and first keeps the discarded version, and any different staged version, in `.lean-ide-trash` inside the project. Both refuse if the file or its staged version changed after you opened the review. Files that cannot be shown as text, including links, must be reverted with Git.
+
+## Session tools
+
 Each Claude/Codex terminal receives session-local AX tools. No global provider settings are installed. Start a new terminal after adding peer accounts or updating AX.
 
 - `save_handoff`: save public task progress, constraints, completed work, actual test results and next steps.
@@ -23,7 +41,7 @@ AX never submits this handoff automatically. If source progress changes while yo
 
 ## Recovery
 
-AX also saves visible-output snapshots roughly every ten seconds while output changes, bounded to 32 records and 2 MiB. These are recovery context, not semantic task summaries. Structured handoffs depend on the agent using its tool; no universal pre-quota signal is available.
+AX also saves visible-output snapshots roughly every ten seconds while output changes, bounded to 128 records and 8 MiB across all windows; the least recently updated leave first. These are recovery context, not semantic task summaries. Structured handoffs depend on the agent using its tool; no universal pre-quota signal is available.
 
 Review private content before sharing a handoff. You can disable visible-output capture per terminal. Deleting a recovery record does not delete authored handoff/session files; automatic pruning of those files is not implemented. A damaged recovery file can be archived without parsing its bytes.
 

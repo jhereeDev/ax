@@ -8,6 +8,7 @@ use lean_ide::{
     services::{self, ImageData, WatchHandle},
     settings::{self, Recovery, SettingsFile},
     terminal::{Output, Sessions, Stopped},
+    windows::{self, requested_folder, Slot},
     workspace::Workspace,
 };
 use serde_json::{json, Value};
@@ -32,6 +33,8 @@ struct AppState {
     sessions: Sessions,
     language: Mutex<Option<LanguageSession>>,
 }
+
+struct Startup(Mutex<Option<String>>);
 
 struct Remote {
     client: Arc<wsl::Client>,
@@ -112,7 +115,7 @@ fn forward(events: &Mutex<RemoteEvents>, distro: &str, event: wsl::Event, app: &
             }
         }
         wsl::Event::Disconnected { message } => {
-            app.state::<agent_commands::AgentState>().terminals.lock().unwrap().clear();app.state::<agent_commands::AgentState>().peer_refs.lock().unwrap().clear();
+            app.state::<agent_commands::AgentState>().terminals.lock().unwrap().clear();app.state::<agent_commands::AgentState>().peer_refs.lock().unwrap().clear();agent_commands::refresh_uses(&app.clone());
             let payload = slots.disconnect(message);
             drop(slots);
             if let Some(payload) = payload {
@@ -408,10 +411,122 @@ async fn trash_entry(
     change(app, workspace_root, move |ws| services::trash(ws, &path)).await
 }
 #[tauri::command]
+async fn git_branch(state: State<'_, AppState>) -> Result<Value, String> {
+    if let Some(r) = remote(&state) {
+        return remote_call(r, "git_branch", json!({})).await;
+    }
+    let ws = workspace(&state)?;
+    tauri::async_runtime::spawn_blocking(move || ws.branch().map(|v| json!(v)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn git_compare(path: String, state: State<'_, AppState>) -> Result<Value, String> {
+    if let Some(r) = remote(&state) {
+        return remote_call(r, "git_compare", json!({"path":path})).await;
+    }
+    let ws = workspace(&state)?;
+    tauri::async_runtime::spawn_blocking(move || ws.compare(&path).map(|v| json!(v)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+async fn git_revert(
+    workspace_root: String,
+    path: String,
+    expected: String,
+    app: tauri::AppHandle,
+) -> Result<Option<String>, String> {
+    if remote(&app.state::<AppState>()).is_some() {
+        return remote_change(
+            app,
+            Some(workspace_root),
+            "git_revert",
+            json!({"path":path,"expected":expected}),
+        )
+        .await;
+    }
+    change(app, Some(workspace_root), move |ws| {
+        services::git_revert(ws, &path, &expected)
+    })
+    .await
+}
+/// Close the project but keep the window. The page stops its terminals first.
+#[tauri::command]
+async fn close_workspace(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _switch = state.switch.lock().unwrap();
+        if state.cleaning.load(Ordering::Acquire) {
+            return Err("Workspace is closing. Try again shortly.".into());
+        }
+        if agent_commands::active(&app) {
+            return Err("Pause or stop workflows before closing the project.".into());
+        }
+        state.sessions.if_idle(|| ())?;
+        if remote(&state).is_some_and(|r| !r.events.lock().unwrap().terminals.is_empty()) {
+            return Err("Stop all terminals before closing the project.".into());
+        }
+        let old = state.remote.lock().unwrap().take();
+        state.workspace.lock().unwrap().take();
+        state.watch.lock().unwrap().take();
+        state.language.lock().unwrap().take();
+        if let Some(remote) = old {
+            let _ = remote.client.stop();
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+/// Start another AX window as its own process, so projects cannot affect each other.
+#[tauri::command]
+async fn open_window(path: Option<String>, recover: Option<bool>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let program = std::env::current_exe().map_err(|e| e.to_string())?;
+        let mut command = std::process::Command::new(program);
+        if let Some(path) = path {
+            if path.is_empty() || path.len() > 4096 {
+                return Err("Choose a folder to open.".into());
+            }
+            command.args(["--open", &path]);
+        } else if recover == Some(true) {
+            command.arg("--recover");
+        } else {
+            command.arg("--new");
+        }
+        command
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("Could not open a new window: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+/// How many closed windows still hold unsaved drafts.
+#[tauri::command]
+async fn abandoned_drafts(app: tauri::AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let own = app.state::<Slot>().index();
+        Ok(windows::abandoned_drafts(&data_dir(&app)?, own))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+/// The folder this window was asked to open. Consumed once, so a reload does not repeat it.
+#[tauri::command]
+fn startup_folder(state: State<'_, Startup>) -> Option<String> {
+    state.0.lock().unwrap().take()
+}
+#[tauri::command]
 async fn git_stage(
     workspace_root: Option<String>,
     path: String,
     staged: bool,
+    reviewed: Option<String>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     if remote(&app.state::<AppState>()).is_some() {
@@ -419,12 +534,15 @@ async fn git_stage(
             app,
             workspace_root.clone(),
             "git_stage",
-            json!({"path":path,"staged":staged}),
+            json!({"path":path,"staged":staged,"reviewed":reviewed}),
         )
         .await;
     }
     change(app, workspace_root, move |ws| {
-        services::git_stage(ws, &path, staged)
+        match &reviewed {
+            Some(seen) if staged => services::git_accept(ws, &path, seen),
+            _ => services::git_stage(ws, &path, staged),
+        }
     })
     .await
 }
@@ -571,11 +689,11 @@ async fn start_terminal(
             let _=r.client.stop();
             forward(&r.events,"",wsl::Event::Disconnected{message:"WSL startup timed out. The helper was stopped; reopen the folder.".into()},&app);
           }
-          if result.is_err(){r.events.lock().unwrap().terminals.remove(&id);app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);app.state::<agent_commands::AgentState>().peer_refs.lock().unwrap().remove(&id);}
+          if result.is_err(){r.events.lock().unwrap().terminals.remove(&id);app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);agent_commands::forget_peers(&app.clone(),id);}
           if result.is_ok()&&!cancelled{peer_references.retain();if let Some(lease)=lease.as_mut(){lease.retain();}}
           return result.map(|value|value.as_str().map(str::to_owned).or(tools_warning));
         }
-        if let Some(account)=account {match agent_commands::native_terminal(&account,workspace(&state)?.root(),login.unwrap_or(false)){Ok((given,env))=>{args=given;environment=Some(env);},Err(e)=>{app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);app.state::<agent_commands::AgentState>().peer_refs.lock().unwrap().remove(&id);return Err(e);}}}
+        if let Some(account)=account {match agent_commands::native_terminal(&account,workspace(&state)?.root(),login.unwrap_or(false)){Ok((given,env))=>{args=given;environment=Some(env);},Err(e)=>{app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);agent_commands::forget_peers(&app.clone(),id);return Err(e);}}}
         if !login.unwrap_or(false){
             let attached=data_dir(&app).and_then(|directory|lean_ide::terminal_bridge::attach(&directory.join("terminal-sessions"),id,workspace(&state)?.root(),&profile,peers,&mut args));
             if let Err(error)=attached{tools_warning=Some(format!("AX checkpoint tools unavailable: {error}"));}
@@ -596,7 +714,7 @@ async fn start_terminal(
                 Output::Error(message) => lifecycle.send(Lifecycle::Error { message }).is_ok(),
             },
         );
-        if result.is_err(){app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);app.state::<agent_commands::AgentState>().peer_refs.lock().unwrap().remove(&id);}
+        if result.is_err(){app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);agent_commands::forget_peers(&app.clone(),id);}
         if result.is_ok(){peer_references.retain();if let Some(lease)=lease.as_mut(){lease.retain();}}
         result.map(|_|tools_warning)
     })
@@ -654,7 +772,7 @@ async fn stop_terminal(id: u64, drain: bool, app: tauri::AppHandle) -> Result<St
         if let Some(r) = remote(&app.state::<AppState>()) {
             if r.events.lock().unwrap().disconnected {
                 r.events.lock().unwrap().terminals.remove(&id);
-                app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);app.state::<agent_commands::AgentState>().peer_refs.lock().unwrap().remove(&id);
+                app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);agent_commands::forget_peers(&app.clone(),id);
                 return Ok(StopReply {
                     cleanup_confirmed:false,
                     state: "stopped",
@@ -677,7 +795,7 @@ async fn stop_terminal(id: u64, drain: bool, app: tauri::AppHandle) -> Result<St
             if reply["state"]=="stopped"&&reply["cleanupConfirmed"]!=true {app.state::<agent_commands::AgentState>().failed_cleanup.lock().unwrap().insert(id,reply["warning"].as_str().unwrap_or("WSL cleanup could not be confirmed. Check source processes and restart AX.").into());}
             if cleanup_confirmed {
                 r.events.lock().unwrap().terminals.remove(&id);
-                app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);app.state::<agent_commands::AgentState>().peer_refs.lock().unwrap().remove(&id);
+                app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);agent_commands::forget_peers(&app.clone(),id);
             }
             return Ok(StopReply {
                 cleanup_confirmed,
@@ -691,7 +809,7 @@ async fn stop_terminal(id: u64, drain: bool, app: tauri::AppHandle) -> Result<St
                 state: "cancelling",
                 warning: None,
             },
-            Stopped::Done { warning } => { app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);app.state::<agent_commands::AgentState>().peer_refs.lock().unwrap().remove(&id);StopReply {
+            Stopped::Done { warning } => { app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);agent_commands::forget_peers(&app.clone(),id);StopReply {
                 cleanup_confirmed:true,
                 state: "stopped",
                 warning,
@@ -801,6 +919,12 @@ fn config_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|e| e.to_string())
 }
+/// Drafts and workflow history belong to one window; accounts, settings and checkpoints are shared.
+pub(crate) fn window_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.try_state::<Slot>()
+        .map(|slot| slot.directory().to_path_buf())
+        .ok_or("Window storage is not ready.".into())
+}
 #[tauri::command]
 async fn read_settings(app: tauri::AppHandle) -> Result<SettingsFile, String> {
     tauri::async_runtime::spawn_blocking(move || settings::read_settings(&config_dir(&app)?))
@@ -840,9 +964,9 @@ async fn read_terminal_checkpoints(app:tauri::AppHandle,window:tauri::WebviewWin
     settings::read_recovery(&data_dir(&app)?.join("terminal-checkpoints"))
 }
 #[tauri::command]
-async fn write_terminal_checkpoints(text:String,app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{
+async fn write_terminal_checkpoints(text:String,touched:Vec<u64>,removed:Vec<u64>,app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<(),String>{
     if window.label()!="main"||text.len()>2*1024*1024{return Err("Terminal checkpoint exceeds its limit or window scope.".into());}
-    settings::write_recovery(&data_dir(&app)?.join("terminal-checkpoints"),&text)
+    tauri::async_runtime::spawn_blocking(move||windows::write_checkpoints(&data_dir(&app)?.join("terminal-checkpoints"),&text,&touched,&removed)).await.map_err(|e|e.to_string())?
 }
 #[tauri::command]
 async fn terminal_tools_state(id:u64,app:tauri::AppHandle,window:tauri::WebviewWindow)->Result<Value,String>{
@@ -859,13 +983,13 @@ async fn terminal_peer_authorize(id:u64,account_id:String,allow:bool,app:tauri::
 
 #[tauri::command]
 async fn read_recovery(app: tauri::AppHandle) -> Result<Recovery, String> {
-    tauri::async_runtime::spawn_blocking(move || settings::read_recovery(&data_dir(&app)?))
+    tauri::async_runtime::spawn_blocking(move || settings::read_recovery(&window_dir(&app)?))
         .await
         .map_err(|e| e.to_string())?
 }
 #[tauri::command]
 async fn write_recovery(text: String, app: tauri::AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || settings::write_recovery(&data_dir(&app)?, &text))
+    tauri::async_runtime::spawn_blocking(move || settings::write_recovery(&window_dir(&app)?, &text))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -877,7 +1001,7 @@ async fn archive_user_file(
 ) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let directory = if recovery {
-            data_dir(&app)?
+            window_dir(&app)?
         } else {
             config_dir(&app)?
         };
@@ -890,7 +1014,7 @@ async fn archive_user_file(
 /// Detach at once, so terminals of a reloaded page are unaffected, then stop on a worker.
 fn cleanup(app: &tauri::AppHandle) {
     agent_commands::stop_all(app);
-    app.state::<agent_commands::AgentState>().terminals.lock().unwrap().clear();app.state::<agent_commands::AgentState>().peer_refs.lock().unwrap().clear();
+    app.state::<agent_commands::AgentState>().terminals.lock().unwrap().clear();app.state::<agent_commands::AgentState>().peer_refs.lock().unwrap().clear();agent_commands::refresh_uses(&app.clone());
     let state = app.state::<AppState>();
     if state.cleaning.swap(true, Ordering::AcqRel) {
         return;
@@ -925,13 +1049,18 @@ fn main() {
     if lean_ide::terminal_bridge::main_if_requested() { return; }
     if lean_ide::agent_process::worker_main_if_requested() { return; }
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-        }))
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let base = app.path().app_data_dir()?;
+            let slot = if std::env::args().any(|a| a == "--recover") {
+                Slot::recover(&base)
+            } else {
+                Slot::acquire(&base)
+            }?;
+            app.manage(slot);
+            Ok(())
+        })
+        .manage(Startup(Mutex::new(requested_folder(std::env::args()))))
         .manage(AppState::default())
         .manage(agent_commands::AgentState::default())
         .manage(agent_commands::chat::ChatState::default())
@@ -961,6 +1090,13 @@ fn main() {
             git_changes,
             git_diff,
             git_stage,
+            git_branch,
+            git_compare,
+            git_revert,
+            close_workspace,
+            open_window,
+            startup_folder,
+            abandoned_drafts,
             create_entry,
             rename_entry,
             trash_entry,

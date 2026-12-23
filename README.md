@@ -11,12 +11,15 @@ Edit files, work in Windows or WSL, and prepare a handoff when switching AI acco
 
 - Native Windows app using Tauri/Rust, CodeMirror and xterm.js/ConPTY.
 - Windows and WSL project access, editable tabs, guarded saves, Git diffs, search and document previews.
-- Multiple real CLI terminals, split/grid layouts, and a full-height terminal view.
+- One window per project. Open several at once, switch the current one, or close it.
+- **Launch AIs** (F10) opens every AI account you choose in one grid. Each pane shows whether that AI is working, ready or needs your answer.
+- Send selected code to an AI (Ctrl+L), then review its changes side by side and accept or revert each file.
+- Command palette (Ctrl+Shift+P), recent projects (F9) and GPU-drawn terminals with split, grid and full-height views.
 - Separate CLI account profiles and session-local tools for authored handoffs and read-only peer reviews.
 - **Switch AI** previews saved context, stops the selected source and opens the next account. You confirm insertion and press Enter yourself.
 - Optional managed chat and isolated multi-step workflows with ordered backup accounts and approval before Apply.
 
-Nothing starts an AI agent automatically when the app opens. Terminal switching is manual. Automatic quota fallback belongs to managed chat/workflows, not ordinary interactive terminals.
+Nothing starts an AI agent automatically when the app opens; Launch AIs runs only when you press it. Terminal switching is manual. Automatic quota fallback belongs to managed chat/workflows, not ordinary interactive terminals.
 
 ## Quick start
 

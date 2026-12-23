@@ -38,12 +38,12 @@ async function boot(page: Page, init: object = {}) {
 const close = (page: Page) => page.evaluate(() => { const w = window as any; w.listeners['tauri://close-requested']({ event: 'tauri://close-requested', id: 1, payload: null }); });
 const edit = async (page: Page, text: string) => { await page.locator('.cm-content').click(); await page.keyboard.press('Control+Home'); await page.keyboard.insertText(text); };
 const get = (page: Page, n: string) => page.evaluate(k => (window as any)[k], n);
-async function wsl(page: Page) { await action(page,'open-wsl'); await expect(page.locator('#wsl-open')).toBeEnabled(); await page.locator('#wsl-path').fill('/home/me/p'); await page.locator('#wsl-open').click(); await expect(page.locator('#workspace-name')).toContainText('wsl://'); }
+async function wsl(page: Page) { await action(page,'open-wsl'); await expect(page.locator('#wsl-open')).toBeEnabled(); await page.locator('#wsl-path').fill('/home/me/p'); await page.locator('#wsl-open').click(); await expect(page.locator('#workspace-name')).toHaveAttribute('title',/^wsl:/); }
 
 test('menus stay compact and support keyboard navigation and Escape',async({page})=>{
  await boot(page);await page.setViewportSize({width:900,height:640});
  await expect(page.locator('#open-workspace')).not.toBeVisible();await expect(page.locator('#save-as')).not.toBeVisible();
- await page.locator('#file-actions-toggle').focus();await page.keyboard.press('ArrowDown');await expect(page.locator('#open-workspace')).toBeFocused();await page.keyboard.press('Escape');await expect(page.locator('#open-workspace')).not.toBeVisible();await expect(page.locator('#file-actions-toggle')).toBeFocused();
+ await page.locator('#file-actions-toggle').focus();await page.keyboard.press('ArrowDown');await expect(page.locator('#new-window')).toBeFocused();await page.keyboard.press('Escape');await expect(page.locator('#open-workspace')).not.toBeVisible();await expect(page.locator('#file-actions-toggle')).toBeFocused();
  await page.locator('#view-actions-toggle').click();await expect(page.locator('#viewer-only')).toBeVisible();await page.locator('#welcome').click();await expect(page.locator('#viewer-only')).not.toBeVisible();
  expect(await page.locator('.topbar').evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true);
 });

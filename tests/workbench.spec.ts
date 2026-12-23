@@ -81,7 +81,7 @@ test('workspace, source, Git and terminal lifecycle with mocked IPC', async ({ p
   await expect(page.locator('.xterm')).toHaveCount(2); // Cancelled tab and new independent session.
   expect(await page.evaluate(() => (window as any).calls.filter((c: any) => c.command === 'windows_build_number').length)).toBe(2);
   await expect(page.locator('#session-state')).toHaveText('Running');
-  await expect(page.locator('#open-folder')).toBeDisabled();
+  await expect(page.locator('#open-folder')).toBeEnabled(); // Leaving asks first; see projects.spec.ts.
   await expect.poll(async () => page.evaluate(() => (window as any).calls.some((c: any) => c.command === 'terminal_ack'))).toBe(true);
   await page.evaluate(() => {
     const w = window as any;

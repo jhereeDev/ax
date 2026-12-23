@@ -1270,9 +1270,15 @@ pub mod helper {
         to: String,
     }
     #[derive(Deserialize)]
+    struct RevertArgs {
+        path: String,
+        expected: String,
+    }
+    #[derive(Deserialize)]
     struct StageArgs {
         path: String,
         staged: bool,
+        reviewed: Option<String>,
     }
     #[derive(Deserialize)]
     struct QueryArgs {
@@ -1505,9 +1511,21 @@ pub mod helper {
                     let a: PathArgs = args(given)?;
                     self.change(given, |ws| services::trash(ws, &a.path))
                 }
+                "git_branch" => reply(self.open_workspace(given)?.branch()?),
+                "git_compare" => {
+                    let a: PathArgs = args(given)?;
+                    reply(self.open_workspace(given)?.compare(&a.path)?)
+                }
+                "git_revert" => {
+                    let a: RevertArgs = args(given)?;
+                    self.change(given, |ws| services::git_revert(ws, &a.path, &a.expected))
+                }
                 "git_stage" => {
                     let a: StageArgs = args(given)?;
-                    self.change(given, |ws| services::git_stage(ws, &a.path, a.staged))
+                    self.change(given, |ws| match &a.reviewed {
+                        Some(seen) if a.staged => services::git_accept(ws, &a.path, seen),
+                        _ => services::git_stage(ws, &a.path, a.staged),
+                    })
                 }
                 "watch_workspace" => self.watch(given),
                 "start_terminal" => self.start_terminal(args(given)?, reserved),

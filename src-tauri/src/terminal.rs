@@ -172,6 +172,9 @@ impl Session {
         }
         command.cwd(dunce::simplified(cwd));
         command.env("TERM", "xterm-256color");
+        // xterm.js renders 24-bit colour; without this CLIs reduce their palette.
+        command.env("COLORTERM", "truecolor");
+        command.env("TERM_PROGRAM", "AX");
         // cmd must not search a repository for an executable before searching PATH.
         command.env("NoDefaultCurrentDirectoryInExePath", "1");
         #[cfg(windows)]

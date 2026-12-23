@@ -14,6 +14,7 @@ export function createAgentsView(host:HTMLElement,hooks:Hooks){
  const reviewCleanups=new Set<()=>void>();let reviewRequest=0;
  const dialogs=new Set<ReturnType<typeof createDialog>>();
  const title=document.createElement('h2');title.textContent='Agent workflows';root.append(title);
+ const lead=document.createElement('p');lead.className='agents-lead';lead.textContent='Give one task to a chain of AIs. They work on a private copy, and nothing reaches your project until you approve it.';root.append(lead);
  const location=document.createElement('p');location.className='agents-location';root.append(location);
  const resumeChat=button(root,'Return to chat',()=>{root.hidden=true;chat.show();host.scrollTop=0;});
  resumeChat.hidden=true;
@@ -33,7 +34,7 @@ export function createAgentsView(host:HTMLElement,hooks:Hooks){
   }}]});dialogs.add(dialog);dialog.open(name);
  }
  button(accountArea,'Add account',()=>accountForm(),'agents-add-account');
- const taskLabel=document.createElement('label');taskLabel.className='ax-field';taskLabel.textContent='Task';const task=document.createElement('textarea');task.id='agents-task';task.rows=4;taskLabel.append(task);root.append(taskLabel);
+ const taskLabel=document.createElement('label');taskLabel.className='ax-field';taskLabel.textContent='Task';const task=document.createElement('textarea');task.id='agents-task';task.rows=3;task.placeholder='What should your AIs build, fix or check?';taskLabel.classList.add('agents-task');taskLabel.append(task);root.append(taskLabel);
  const workflow:Workflow={id:'implement-review',name:'Implement → Review → Human approval',steps:[{id:'implement',name:'Implement',accountId:'',instructions:'Implement the requested change and report validation.',write:true,timeoutSeconds:600,maxTurns:12,maxOutputTokens:4096},{id:'review',name:'Review',accountId:'',instructions:'Review the changes read-only. Report concrete defects and verification gaps.',write:false,timeoutSeconds:600,maxTurns:8,maxOutputTokens:4096}]};
  const templateBar=document.createElement('div');templateBar.className='agents-templates';root.append(templateBar);
  const templateName=field(templateBar,'Workflow name',workflow.name);
@@ -50,14 +51,14 @@ export function createAgentsView(host:HTMLElement,hooks:Hooks){
  }
  function backupControls(card:HTMLElement,step:Step){
   const ids=step.fallbackAccountIds??[];
-  const group=document.createElement('details');
+  const group=document.createElement('details');group.className='agents-backups';
   const summary=document.createElement('summary');
   summary.textContent='Backup accounts ('+ids.length+')';
   group.append(summary);
   card.append(group);
   const runtime=accounts.find(a=>a.id===step.accountId)?.runtime;
   const choices=accounts.filter(a=>a.runtime===runtime&&a.id!==step.accountId&&!ids.includes(a.id));
-  const redraw=()=>{group.remove();backupControls(card,step);const next=card.querySelector('details')!;next.open=true;next.querySelector('summary')!.focus();};
+  const redraw=()=>{group.remove();backupControls(card,step);const next=card.querySelector<HTMLDetailsElement>('.agents-backups')!;next.open=true;next.querySelector('summary')!.focus();};
   ids.forEach((id,i)=>{
    const row=document.createElement('div');
    row.append((i+1)+'. '+describe(id)+' ');
@@ -71,9 +72,10 @@ export function createAgentsView(host:HTMLElement,hooks:Hooks){
   add.disabled=!choices.length||ids.length>=8;
   add.onchange=()=>{if(add.value){step.fallbackAccountIds=[...ids,add.value];redraw();}};
  }
- function renderSteps(){steps.replaceChildren();workflow.steps.forEach((step,index)=>{const card=document.createElement('div');card.className='agents-step';const name=field(card,'Role name',step.name);name.oninput=()=>step.name=name.value;const account=select(card,'Account',['',...accounts.map(a=>a.id)],step.accountId);for(const option of account.options){const a=accounts.find(a=>a.id===option.value);if(a)option.textContent=`${a.name} · ${a.provider}`;else option.textContent='Choose account';}account.onchange=()=>{step.accountId=account.value;step.fallbackAccountIds=[];renderSteps();};const instructions=field(card,'Instructions',step.instructions);instructions.oninput=()=>step.instructions=instructions.value;const access=select(card,'Access',['read-only','write'],step.write?'write':'read-only');access.onchange=()=>step.write=access.value==='write';button(card,'Move up',()=>{if(index){[workflow.steps[index-1],workflow.steps[index]]=[step,workflow.steps[index-1]];renderSteps();}}).disabled=index===0;button(card,'Remove role',()=>{workflow.steps.splice(index,1);renderSteps();}).disabled=workflow.steps.length===1;backupControls(card,step);steps.append(card);});}
+ function renderSteps(){steps.replaceChildren();workflow.steps.forEach((step,index)=>{const card=document.createElement('div');card.className='agents-step';card.dataset.provider=accounts.find(a=>a.id===step.accountId)?.provider??'';const name=field(card,'Role name',step.name);name.oninput=()=>step.name=name.value;const account=select(card,'Account',['',...accounts.map(a=>a.id)],step.accountId);for(const option of account.options){const a=accounts.find(a=>a.id===option.value);if(a)option.textContent=`${a.name} · ${a.provider}`;else option.textContent='Choose account';}account.onchange=()=>{step.accountId=account.value;step.fallbackAccountIds=[];renderSteps();};const more=document.createElement('details');more.className='agents-step-more';const moreTitle=document.createElement('summary');moreTitle.textContent='Instructions and order';more.append(moreTitle);const instructions=field(more,'Instructions',step.instructions);instructions.oninput=()=>step.instructions=instructions.value;const access=select(card,'Access',['read-only','write'],step.write?'write':'read-only');for(const o of access.options)o.textContent=o.value==='write'?'Can edit files':'Read only';access.onchange=()=>step.write=access.value==='write';button(more,'Move up',()=>{if(index){[workflow.steps[index-1],workflow.steps[index]]=[step,workflow.steps[index-1]];renderSteps();}}).disabled=index===0;button(more,'Remove role',()=>{workflow.steps.splice(index,1);renderSteps();}).disabled=workflow.steps.length===1;card.append(more);backupControls(card,step);steps.append(card);});}
  button(root,'Add role',()=>{if(workflow.steps.length>=8)return;workflow.steps.push({id:'role-'+Date.now(),name:'New role',accountId:'',instructions:'',write:false,timeoutSeconds:600,maxTurns:8,maxOutputTokens:4096});renderSteps();},'agents-add-role');
- const note=document.createElement('p');note.textContent='Roles run in order in an isolated workspace. Changes require your explicit review and approval before applying. After a quota error, AX tries your backups in order on the same isolated files. Only confirmed subscription logins switch automatically. Extra usage may cost money. Paid or unknown billing needs approval.';root.append(note);
+ const noteBox=document.createElement('details');noteBox.className='agents-note';const noteTitle=document.createElement('summary');noteTitle.textContent='How runs, backups and billing work';noteBox.append(noteTitle);root.append(noteBox);
+ const note=document.createElement('p');note.textContent='Roles run in order in an isolated workspace. Changes require your explicit review and approval before applying. After a quota error, AX tries your backups in order on the same isolated files. Only confirmed subscription logins switch automatically. Extra usage may cost money. Paid or unknown billing needs approval.';noteBox.append(note);
  const start=button(root,'Start workflow',async()=>{if(busy)return;if(!hooks.ready()||!hooks.workspace()){hooks.notice('Open a workspace and finish pending editor operations before starting a workflow.',true);return;}if(!task.value.trim()||workflow.steps.some(s=>!s.accountId)){hooks.notice('Enter a task and choose an account for every role.',true);return;}const plan=structuredClone(workflow);
  const request={task:task.value,workflow:plan};
  const expected=revision,workspace=hooks.workspace();
@@ -95,6 +97,12 @@ export function createAgentsView(host:HTMLElement,hooks:Hooks){
  dialogs.add(dialog);dialog.open();
  },'agents-start');
  const history=document.createElement('section');history.className='agents-history';root.append(history);
+ // Read top to bottom: the task, who does it, start, past runs, then setup.
+ const chain=document.createElement('div');chain.className='agents-chain';const addRole=root.querySelector<HTMLElement>('#agents-add-role')!;chain.append(steps,addRole);
+ const run=document.createElement('div');run.className='agents-run-bar';run.append(start,noteBox);
+ const saved=document.createElement('details');saved.className='agents-saved';const savedTitle=document.createElement('summary');savedTitle.textContent='Workflow name and templates';saved.append(savedTitle,templateBar);
+ const setup=document.createElement('h3');setup.textContent='Accounts';accountArea.prepend(setup);
+ root.append(taskLabel,chain,saved,run,history,accountArea);
  async function control(run:Run,action:string,decision?:{accountId:string;allowPaid:boolean}){if(busy)return;if((action==='useFallback'||action==='approve'||action==='resume'||action==='recover'||action==='revise'||action==='reviewAnyway'||action==='continueFindings'||action==='reviewAgain')&&!hooks.ready())throw Error('Save or close modified files and wait for workspace operations before continuing.');busy=true;try{await invoke('agent_run_control',{id:run.id,action,...decision,reviewHash:action==='approve'?run.reviewHash:undefined});if(action==='approve'){await hooks.onApplied();const updated=await invoke<Run>('agent_run_get',{id:run.id});if(updated.warnings?.length)hooks.notice(updated.warnings.join('\n'),true);}await refresh();}finally{busy=false;}}
  async function showRun(summaryRun:Run){
   const request=++reviewRequest;const run=await invoke<Run>('agent_run_get',{id:summaryRun.id});if(destroyed||request!==reviewRequest)return;
