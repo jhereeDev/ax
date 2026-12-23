@@ -223,6 +223,7 @@ function forgetView() {
   directory = ''; explorerBase = ''; explorer.reset(); sourceRequest++; listRequest++; quickGeneration++; quickPaths = []; editor?.clear();
   preview = false; $('preview-pane').hidden = true;
 }
+let projectsOpened = 0;
 async function chooseWorkspace(selected?: string) {
   if (previewGuard() || switching || closing) return;
   if (starting || languageBusy) { notice('Wait for the terminal or language server to finish starting.', true); return; }
@@ -240,7 +241,7 @@ async function chooseWorkspace(selected?: string) {
     const opened = await invoke<string>('open_workspace', { path: chosen });
     if(root!==opened)agents?.workspaceChanged();
     root = opened; wslDisconnected = false; $('wsl-connection').hidden = true; renderProfiles(appSettings.get()); forgetView(); showProject(); rememberProject(root);
-    await refresh(); void startWatch(); recovery.schedule(); void loadAccountProfiles(); notice('Folder opened. Select a file to edit.');
+    await refresh(); void startWatch(); recovery.schedule(); void loadAccountProfiles(); projectsOpened++; notice('Folder opened. Select a file to edit.');
     return true;
   } catch (e) { if (selected && recentProjects().some(p => p.path === selected) && /not found|no longer|does not exist|cannot find/i.test(String(e))) forgetProject(selected); notice(e, true); return false; }
   finally { switching = false; $('source').inert = false; buttons(); renderWelcome(); }
@@ -959,9 +960,18 @@ if(desktop){
  control('window-close','close','Close window',()=>getCurrentWindow().close());
  topbar.append(controls);
 }
-let launching=false;
+let launching=false,launchQueued=false;
 async function launchAis(){
- if(previewGuard())return;if(!root){notice('Open a project first, then launch your AIs.',true);palette.open('Projects');return;}
+ if(previewGuard()||launchQueued)return;
+ // Pressed while a project is opening: launch in that project once it is ready, however long that takes.
+ if(switching){
+  if(document.querySelector('dialog[open]'))return;
+  launchQueued=true;const before=projectsOpened;notice('Your AIs will open when the project is ready.');
+  try{while(switching&&!closing)await new Promise(r=>setTimeout(r,50));}finally{launchQueued=false;}
+  // The open failed or was cancelled; its own message explains why.
+  if(closing||root&&projectsOpened===before)return;
+ }
+ if(!root){notice('Open a project first, then launch your AIs.',true);palette.open('Projects');return;}
  if(launching||switching||closing)return;const openedRoot=root;launching=true;launchButton.disabled=true;
  try{
   await loadAccountProfiles();if(root!==openedRoot||switching||closing)return;const wanted=launchSet(availableProfiles(appSettings.get()));

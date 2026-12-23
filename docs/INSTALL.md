@@ -1,6 +1,6 @@
 # Windows preview installation
 
-Download the installer and SHA256SUMS.txt from the matching GitHub release. The installer is unsigned; Windows may display a publisher warning. Confirm the release URL and checksum before deciding whether to run it. Native fixtures ran on Windows 11 with fake CLI accounts. The 0.7.0 checks used an isolated debug build; the release installer was packaged separately. Close every AX window before updating, and do not run 0.6 and 0.7 at the same time. Other Windows versions and installed upgrade/migration paths are unverified.
+Download the installer and SHA256SUMS.txt from the matching GitHub release. The installer is unsigned; Windows may display a publisher warning. Confirm the release URL and checksum before deciding whether to run it. Native fixtures ran on Windows 11 with fake CLI accounts. The 0.7.1 checks used an isolated debug build; the release installer was packaged separately. Close every AX window before updating, and do not run 0.6 and 0.7 at the same time. Other Windows versions and installed upgrade/migration paths are unverified.
 
 Save drafts, checkpoint important work and close AX before updating. Back up projects and app data first if you need to preserve recovery/history. Keep the previous installer available. There is no automatic update mechanism.
 

@@ -1054,6 +1054,8 @@ fn main() {
             let base = app.path().app_data_dir()?;
             let slot = if std::env::args().any(|a| a == "--recover") {
                 Slot::recover(&base)
+            } else if requested_folder(std::env::args()).is_some_and(|p| !p.is_empty()) {
+                Slot::acquire_clean(&base)
             } else {
                 Slot::acquire(&base)
             }?;

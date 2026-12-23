@@ -8,7 +8,7 @@ pub struct AgentState { core:Mutex<Option<Arc<Core>>>, pub terminals:Mutex<HashM
 fn with_uses<T>(app:&tauri::AppHandle,f:impl FnOnce(&mut lean_ide::windows::AccountUses)->Result<T,String>)->Result<T,String>{let state=app.state::<AgentState>();let mut uses=state.uses.lock().map_err(|_|"Account use lock failed")?;if uses.is_none(){*uses=Some(lean_ide::windows::AccountUses::open(&app.path().app_data_dir().map_err(|e|e.to_string())?)?);}f(uses.as_mut().unwrap())}
 /// Keeps a workflow's accounts held until the engine lists the run as active.
 struct WorkflowHold {app:tauri::AppHandle,ids:Vec<String>}
-impl Drop for WorkflowHold {fn drop(&mut self){let state=self.app.state::<AgentState>();let mut starting=state.starting.lock().unwrap();for id in &self.ids{if let Some(at)=starting.iter().position(|v|v==id){starting.swap_remove(at);}}}}
+impl Drop for WorkflowHold {fn drop(&mut self){let state=self.app.state::<AgentState>();let mut starting=state.starting.lock().unwrap();for id in &self.ids{if let Some(at)=starting.iter().position(|v|v==id){starting.swap_remove(at);}}drop(starting);drop(state);refresh_uses(&self.app);}}
 fn hold_workflow(app:&tauri::AppHandle,workflow:&Workflow)->Result<WorkflowHold,String>{with_uses(app,|uses|{
  let ids:Vec<String>=workflow.steps.iter().flat_map(|s|std::iter::once(&s.account_id).chain(&s.fallback_account_ids)).cloned().collect();
  for id in &ids{uses.hold(id)?;}
@@ -27,7 +27,7 @@ impl PeerReferences {
  }
  pub fn retain(&mut self){self.keep=true;}
 }
-impl Drop for PeerReferences {fn drop(&mut self){if !self.keep{self.app.state::<AgentState>().peer_refs.lock().unwrap().remove(&self.id);}}}
+impl Drop for PeerReferences {fn drop(&mut self){if !self.keep{forget_peers(&self.app,self.id);}}}
 pub struct AccountLease {app:tauri::AppHandle,id:u64,account:String,keep:bool}
 impl AccountLease {
  pub fn reserve(app:&tauri::AppHandle,id:u64,account:&str)->Result<Self,String>{

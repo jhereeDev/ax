@@ -20,13 +20,17 @@ pub struct Slot {
 }
 impl Slot {
     pub fn acquire(base: &Path) -> Result<Self, String> {
-        Self::pick(base, false)
+        Self::pick(base, None)
+    }
+    /// For a window that was asked to show one project: avoid storage holding another one's drafts.
+    pub fn acquire_clean(base: &Path) -> Result<Self, String> {
+        Self::pick(base, Some(false)).or_else(|_| Self::pick(base, None))
     }
     /// Take over the storage of a window that ended with unsaved drafts, or any free slot.
     pub fn recover(base: &Path) -> Result<Self, String> {
-        Self::pick(base, true).or_else(|_| Self::pick(base, false))
+        Self::pick(base, Some(true)).or_else(|_| Self::pick(base, None))
     }
-    fn pick(base: &Path, drafts_only: bool) -> Result<Self, String> {
+    fn pick(base: &Path, drafts: Option<bool>) -> Result<Self, String> {
         let windows = base.join("windows");
         fs::create_dir_all(&windows).map_err(|e| format!("Cannot create window storage: {e}"))?;
         for index in 0..MAX_WINDOWS {
@@ -35,7 +39,7 @@ impl Slot {
                 continue;
             }
             let directory = slot_directory(base, index);
-            if drafts_only && !has_drafts(&directory) {
+            if drafts.is_some_and(|wanted| wanted != has_drafts(&directory)) {
                 continue;
             }
             fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
@@ -256,6 +260,7 @@ mod tests {
         assert_eq!(abandoned_drafts(&base, first.index()), 0, "still open");
         drop(third);
         assert_eq!(abandoned_drafts(&base, first.index()), 1);
+        assert_eq!(Slot::acquire_clean(&base).unwrap().index(), 3);
         let recovered = Slot::recover(&base).unwrap();
         assert_eq!(recovered.index(), 2);
         crate::settings::write_recovery(recovered.directory(), &draft(false)).unwrap();
