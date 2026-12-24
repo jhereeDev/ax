@@ -1,6 +1,6 @@
 # Security notes
 
-AX is an experimental local coding tool. Opening a terminal or enabling direct editing gives installed programs access under your OS account. A workspace is not a sandbox for arbitrary terminal commands.
+TX is an experimental local coding tool. Opening a terminal or enabling direct editing gives installed programs access under your OS account. A workspace is not a sandbox for arbitrary terminal commands.
 
 Peer reviews use read-only adapters, but natural-language collaboration instructions and local consent files are not an adversarial security boundary. Keep one primary writer and inspect proposed changes. Unknown billing requires explicit consent; do not assume an account has no extra-usage charges.
 

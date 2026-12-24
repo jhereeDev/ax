@@ -4,7 +4,7 @@ use super::*;
 use lean_ide::{agent_accounts::{Account,AccountList,Registry},agent_engine::{Engine,Run,RunState,Runtime,StartSpec,Workflow},agent_runtime::NativeRuntime};
 #[derive(Default)]
 pub struct AgentState { core:Mutex<Option<Arc<Core>>>, pub terminals:Mutex<HashMap<u64,String>>, pub peer_refs:Mutex<HashMap<u64,Vec<String>>>, pub failed_cleanup:Mutex<HashMap<u64,String>>, uses:Mutex<Option<lean_ide::windows::AccountUses>>, starting:Mutex<Vec<String>> }
-/// Other AX windows are other processes, so each window holds a shared file lock per account it uses.
+/// Other TX windows are other processes, so each window holds a shared file lock per account it uses.
 fn with_uses<T>(app:&tauri::AppHandle,f:impl FnOnce(&mut lean_ide::windows::AccountUses)->Result<T,String>)->Result<T,String>{let state=app.state::<AgentState>();let mut uses=state.uses.lock().map_err(|_|"Account use lock failed")?;if uses.is_none(){*uses=Some(lean_ide::windows::AccountUses::open(&app.path().app_data_dir().map_err(|e|e.to_string())?)?);}f(uses.as_mut().unwrap())}
 /// Keeps a workflow's accounts held until the engine lists the run as active.
 struct WorkflowHold {app:tauri::AppHandle,ids:Vec<String>}

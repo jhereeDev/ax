@@ -261,7 +261,7 @@ fn resolve(command: &str, root: &Path, search: &[PathBuf]) -> Result<PathBuf, St
         })
         .find(|file| runnable(file) && outside(file, root))
         .ok_or_else(|| {
-            format!("{command} was not found on PATH. Install it, then restart AX.")
+            format!("{command} was not found on PATH. Install it, then restart TX.")
         })
 }
 

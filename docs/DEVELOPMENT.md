@@ -1,4 +1,4 @@
-# Building AX
+# Building TX
 
 The desktop app targets Windows x64. Install Node/npm, Rust with the MSVC toolchain, Visual Studio C++ build tools, Git and WebView2. The preview was built with Node 24.24.0 and Rust 1.100.1; older Rust versions are not verified.
 

@@ -479,7 +479,7 @@ async fn close_workspace(app: tauri::AppHandle) -> Result<(), String> {
     .await
     .map_err(|e| e.to_string())?
 }
-/// Start another AX window as its own process, so projects cannot affect each other.
+/// Start another TX window as its own process, so projects cannot affect each other.
 #[tauri::command]
 async fn open_window(path: Option<String>, recover: Option<bool>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -696,7 +696,7 @@ async fn start_terminal(
         if let Some(account)=account {match agent_commands::native_terminal(&account,workspace(&state)?.root(),login.unwrap_or(false)){Ok((given,env))=>{args=given;environment=Some(env);},Err(e)=>{app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);agent_commands::forget_peers(&app.clone(),id);return Err(e);}}}
         if !login.unwrap_or(false){
             let attached=data_dir(&app).and_then(|directory|lean_ide::terminal_bridge::attach(&directory.join("terminal-sessions"),id,workspace(&state)?.root(),&profile,peers,&mut args));
-            if let Err(error)=attached{tools_warning=Some(format!("AX checkpoint tools unavailable: {error}"));}
+            if let Err(error)=attached{tools_warning=Some(format!("TX checkpoint tools unavailable: {error}"));}
         }
         let result=state.sessions.start_with_environment(
             id,
@@ -792,7 +792,7 @@ async fn stop_terminal(id: u64, drain: bool, app: tauri::AppHandle) -> Result<St
                 .call("stop_terminal", json!({"id":id,"drain":drain}))?;
             let cancelling = starting || reply["state"] == "cancelling";
             let cleanup_confirmed=!cancelling && reply["cleanupConfirmed"]==true;
-            if reply["state"]=="stopped"&&reply["cleanupConfirmed"]!=true {app.state::<agent_commands::AgentState>().failed_cleanup.lock().unwrap().insert(id,reply["warning"].as_str().unwrap_or("WSL cleanup could not be confirmed. Check source processes and restart AX.").into());}
+            if reply["state"]=="stopped"&&reply["cleanupConfirmed"]!=true {app.state::<agent_commands::AgentState>().failed_cleanup.lock().unwrap().insert(id,reply["warning"].as_str().unwrap_or("WSL cleanup could not be confirmed. Check source processes and restart TX.").into());}
             if cleanup_confirmed {
                 r.events.lock().unwrap().terminals.remove(&id);
                 app.state::<agent_commands::AgentState>().terminals.lock().unwrap().remove(&id);agent_commands::forget_peers(&app.clone(),id);
@@ -1137,7 +1137,7 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("Could not start Lean IDE");
+        .expect("Could not start TX");
 }
 
 #[cfg(test)]

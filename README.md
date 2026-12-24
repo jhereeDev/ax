@@ -1,9 +1,11 @@
-# AX
+# TX
+
+Formerly AX. This source uses the TX name; existing published AX releases remain available at the links below.
 
 A Windows coding workspace built around real Claude Code and Codex terminals.
 Edit files, work in Windows or WSL, and prepare a handoff when switching AI accounts.
 
-**Experimental preview.** The Windows installer is unsigned. AX is not affiliated with OpenAI or Anthropic. Bring your own installed CLIs and accounts.
+**Experimental preview.** The Windows installer is unsigned. TX is not affiliated with OpenAI or Anthropic. Bring your own installed CLIs and accounts.
 
 [Download the Windows preview](https://github.com/jhereeDev/ax/releases/tag/v0.6.1) · [Install](docs/INSTALL.md) · [Terminal workflow](docs/TERMINALS.md) · [Build from source](docs/DEVELOPMENT.md)
 
@@ -26,7 +28,7 @@ Nothing starts an AI agent automatically when the app opens; Launch AIs runs onl
 1. Install the Windows preview from Releases. Read [the install notes](docs/INSTALL.md).
 2. Open a small Windows or WSL project. Install your chosen CLI in that same runtime.
 3. Add accounts in **Agents**, choose separate `cli-isolated` profiles and sign in through each CLI.
-4. Open a terminal. Ask the agent to save an AX handoff after a useful milestone.
+4. Open a terminal. Ask the agent to save a TX handoff after a useful milestone.
 5. Use **Switch AI** when you want to continue with another account. Check the preview and finish any CLI trust/login prompts before inserting it.
 
 ## Current limits
@@ -52,4 +54,4 @@ The desktop bundle also needs the Linux helper; follow [the complete build instr
 
 ## License
 
-AX source is [MIT licensed](LICENSE). Dependencies retain their respective licenses; see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and the bundled [Rust](third_party/rust-COPYRIGHT-library.html) and [musl](third_party/musl-COPYRIGHT) notices.
+TX source is [MIT licensed](LICENSE). Dependencies retain their respective licenses; see [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) and the bundled [Rust](third_party/rust-COPYRIGHT-library.html) and [musl](third_party/musl-COPYRIGHT) notices.

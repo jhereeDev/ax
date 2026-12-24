@@ -94,7 +94,7 @@ fn is_trash(name: &str) -> bool {
 
 fn refuse_trash(parts: &[&str]) -> Result<(), String> {
     if parts.iter().any(|p| is_trash(p)) {
-        return Err("The workspace trash is managed by AX.".into());
+        return Err("The workspace trash is managed by TX.".into());
     }
     Ok(())
 }

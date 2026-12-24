@@ -148,7 +148,7 @@ export function createTerminals(host:HTMLElement,tabs:HTMLElement,hooks:Hooks,se
   if(item.term)await new Promise<void>(done=>item.term!.write('',done));
   updateStatus(item);const reason=refusal(item);if(reason)throw Error(reason);
   if(item.status==='waiting')throw Error(`${item.profile.label} is asking you a question. Answer it first, then send again.`);
-  if(!acceptsMessage(bottomRows(item)))throw Error(`AX cannot see the message box of ${item.profile.label}.`);
+  if(!acceptsMessage(bottomRows(item)))throw Error(`TX cannot see the message box of ${item.profile.label}.`);
   active=item.id;render();item.term!.paste(clean);item.term!.focus();
  }
  function arrange(mode:'none'|'columns'|'rows'|'grid'){zoom=false;split=mode;if(mode==='grid')hooks.gridOpened?.();items.forEach(t=>t.host.style.flex='1 1 0px');render();}

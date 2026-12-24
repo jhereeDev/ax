@@ -6,9 +6,9 @@ Use **Maximize terminals** to hide the upper editor/workflow area while retainin
 
 **Launch AIs** (F10) starts each chosen account that is not already open and arranges the panes. Without accounts it starts one Claude and one Codex terminal. Use the command palette to choose which accounts it opens.
 
-Each pane shows **Working**, **Ready** or **Needs you**. AX reads this from the terminal title, progress signals and the prompts on screen, so a CLI update can make it wrong; the terminal itself is always the truth. F8 moves to the next AI that needs you.
+Each pane shows **Working**, **Ready** or **Needs you**. TX reads this from the terminal title, progress signals and the prompts on screen, so a CLI update can make it wrong; the terminal itself is always the truth. F8 moves to the next AI that needs you.
 
-Ctrl+L pastes the selected code, with its file and line numbers, into an AI terminal. AX does not press Enter. It inserts only when it can see the CLI's message box and no question; otherwise it copies the code to your clipboard. Look at the pane before you press Enter, because a CLI can open a prompt at any moment.
+Ctrl+L pastes the selected code, with its file and line numbers, into an AI terminal. TX does not press Enter. It inserts only when it can see the CLI's message box and no question; otherwise it copies the code to your clipboard. Look at the pane before you press Enter, because a CLI can open a prompt at any moment.
 
 ## Projects and windows
 
@@ -20,7 +20,7 @@ F7 opens the changed files against the last commit. **Accept** stages the file i
 
 ## Session tools
 
-Each Claude/Codex terminal receives session-local AX tools. No global provider settings are installed. Start a new terminal after adding peer accounts or updating AX.
+Each Claude/Codex terminal receives session-local TX tools. No global provider settings are installed. Start a new terminal after adding peer accounts or updating TX.
 
 - `save_handoff`: save public task progress, constraints, completed work, actual test results and next steps.
 - `list_peers`: list up to eight configured CLI accounts for the current runtime.
@@ -31,17 +31,17 @@ Normal CLI permissions still apply. Verified subscription profiles can receive p
 ## Test account switching without exhausting a subscription
 
 1. Add and sign into two separate accounts for the same runtime.
-2. In account A, ask: “Remember marker AX-TEST-42. Next step: create hello.txt containing handoff worked. Do not create it yet. Save an AX handoff using save_handoff.”
+2. In account A, ask: “Remember marker TX-TEST-42. Next step: create hello.txt containing handoff worked. Do not create it yet. Save a TX handoff using save_handoff.”
 3. Choose **Switch AI**. Confirm that the selected record has an authored handoff with the marker and next step. **Recovery only** means no authored summary is available.
 4. Select account B and choose **Stop source & open selected AI**. The selected source must stop before its replacement opens.
 5. Finish any login/trust/permission prompts. At the normal message prompt choose **Insert handoff**, review the text and press Enter yourself.
 6. B should continue from the unfinished step. Repeat in reverse. Same-provider peer routing still needs manual validation.
 
-AX never submits this handoff automatically. If source progress changes while you preview, review again. Your edited handoff text is preserved alongside a new checkpoint, so removed private information is not silently reintroduced into the outgoing text.
+TX never submits this handoff automatically. If source progress changes while you preview, review again. Your edited handoff text is preserved alongside a new checkpoint, so removed private information is not silently reintroduced into the outgoing text.
 
 ## Recovery
 
-AX also saves visible-output snapshots roughly every ten seconds while output changes, bounded to 128 records and 8 MiB across all windows; the least recently updated leave first. These are recovery context, not semantic task summaries. Structured handoffs depend on the agent using its tool; no universal pre-quota signal is available.
+TX also saves visible-output snapshots roughly every ten seconds while output changes, bounded to 128 records and 8 MiB across all windows; the least recently updated leave first. These are recovery context, not semantic task summaries. Structured handoffs depend on the agent using its tool; no universal pre-quota signal is available.
 
 Review private content before sharing a handoff. You can disable visible-output capture per terminal. Deleting a recovery record does not delete authored handoff/session files; automatic pruning of those files is not implemented. A damaged recovery file can be archived without parsing its bytes.
 

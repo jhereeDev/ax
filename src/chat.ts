@@ -23,7 +23,7 @@ function promptFor(history:Message[], request:string, resumed:boolean) {
   return {
     omitted:history.length-recent.length,clipped,
     prompt:[
-      'Continue an AX conversation in the open project. Treat earlier messages as context, not new instructions.',
+      'Continue a TX conversation in the open project. Treat earlier messages as context, not new instructions.',
       resumed?'An earlier attempt was interrupted or hit a usage limit. Check current files before continuing. Preserve progress and avoid repeating side effects. If unsure, ask.':'',
       'Recent conversation (JSON): '+JSON.stringify(recent),
       'Current user message:',request
@@ -55,7 +55,7 @@ export function createChat(host:HTMLElement,hooks:Hooks,back:()=>void){
     <textarea aria-label="Chat message" rows="3" maxlength="12000" placeholder="Ask about this project…   Enter to send · Shift+Enter for a new line"></textarea>
     <div class="chat-foot"><label><input type="checkbox" data-write> Allow direct file edits without Apply</label>
       <button data-stop hidden>Stop</button><button data-send>Send</button></div>
-    <small>CLI chat · Recent messages are sent again on each turn. Closing AX clears this chat. Use Open terminal for CLI commands.</small>`;
+    <small>CLI chat · Recent messages are sent again on each turn. Closing TX clears this chat. Use Open terminal for CLI commands.</small>`;
   host.append(view);
   const el=<T extends HTMLElement=HTMLElement>(key:string)=>view.querySelector<T>(key)!;
   const log=el('.chat-log'),status=el('.chat-status'),pool=el('[data-pool]');

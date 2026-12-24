@@ -292,7 +292,7 @@ impl Registry {
             secrets: Mutex::new(HashMap::new()),
         })
     }
-    /// Serializes threads and, through the lock file, other AX windows.
+    /// Serializes threads and, through the lock file, other TX windows.
     fn guard(&self) -> Result<(std::sync::MutexGuard<'static, ()>, fs::File), String> {
         let guard = WRITES.lock().map_err(|_| "Account lock failed")?;
         let file = fs::OpenOptions::new()

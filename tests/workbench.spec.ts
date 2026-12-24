@@ -5,7 +5,7 @@ test('browser preview is honest and loads no terminal/editor before use', async 
   const requests: string[] = []; page.on('request', r => requests.push(r.url()));
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'AX' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'TX' })).toBeVisible();
   await expect(page.locator('#notice')).toContainText('Browser preview');
   await expect(page.getByRole('button', { name: 'Start session' })).toBeDisabled();
   await page.getByRole('button', { name: 'Open a workspace' }).click();

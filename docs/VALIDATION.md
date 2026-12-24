@@ -1,6 +1,6 @@
 # Validation and remaining work
 
-AX is an experimental preview, not a production assurance claim.
+TX (formerly AX) is an experimental preview, not a production assurance claim.
 
 ## 0.7.1
 

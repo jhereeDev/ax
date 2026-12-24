@@ -64,7 +64,7 @@ pub async fn open_local_preview(url: String, app: tauri::AppHandle) -> Result<()
         }
         let origin = url.clone();
         WebviewWindowBuilder::new(&app, LABEL, WebviewUrl::External(url))
-            .title("Local website preview · AX")
+            .title("Local website preview · TX")
             .inner_size(1100.0, 760.0)
             .incognito(true)
             .on_navigation(move |next| same_origin(next, &origin))

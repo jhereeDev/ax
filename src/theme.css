@@ -1,4 +1,4 @@
-/* AX theme: near-black surfaces, one lavender accent, colour reserved for state. Loaded after style.css. */
+/* TX theme: near-black surfaces, one lavender accent, colour reserved for state. Loaded after style.css. */
 :root{--bg:#0c0c0e;--panel:#111116;--editor:#0c0c0e;--raised:#1c1c25;--hover:#cba6f714;--border:#26262f;--line:#45475a;--muted:#9399b2;--text:#cdd6f4;--accent:#cba6f7;--ring:#cba6f7;--danger:#f38ba8;
  --blue:#89b4fa;--green:#a6e3a1;--yellow:#f9e2af;--orange:#fab387;--red:#f38ba8;--pink:#f5c2e7;--sky:#94e2d5;--gray:#7f849c;--purple:#cba6f7;
  --mono:'MesloLGL Nerd Font Mono','CaskaydiaCove Nerd Font Mono','Cascadia Mono',Consolas,'Liberation Mono',monospace;color:var(--text);background:var(--bg)}

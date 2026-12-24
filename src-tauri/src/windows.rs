@@ -1,4 +1,4 @@
-//! One process per AX window. Slots keep the files that windows must not share apart.
+//! One process per TX window. Slots keep the files that windows must not share apart.
 use fs2::FileExt;
 use serde_json::Value;
 use std::{
@@ -49,7 +49,7 @@ impl Slot {
                 _lock: lock,
             });
         }
-        Err(format!("AX supports {MAX_WINDOWS} open windows."))
+        Err(format!("TX supports {MAX_WINDOWS} open windows."))
     }
     pub fn index(&self) -> usize {
         self.index
@@ -87,7 +87,7 @@ impl AccountUses {
         if !self.held.contains_key(id) {
             let file = self.file(id)?;
             FileExt::try_lock_shared(&file)
-                .map_err(|_| "This account is being changed in another AX window. Try again.")?;
+                .map_err(|_| "This account is being changed in another TX window. Try again.")?;
             self.held.insert(id.into(), file);
         }
         Ok(())
@@ -100,7 +100,7 @@ impl AccountUses {
         self.held.remove(id);
         let file = self.file(id)?;
         FileExt::try_lock_exclusive(&file).map_err(|_| {
-            "Another AX window is using this account. Close its AI terminals and workflows first."
+            "Another TX window is using this account. Close its AI terminals and workflows first."
         })?;
         Ok(file)
     }

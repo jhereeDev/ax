@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "AX",
+  "productName": "TX",
   "version": "0.7.1",
   "identifier": "dev.scalelabs.leanide",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "AX",
+        "title": "TX",
         "width": 1380,
         "height": 880,
         "minWidth": 900,
@@ -34,8 +34,8 @@
       "nsis"
     ],
     "icon": [
-      "icons/ax/icon.ico",
-      "icons/ax/icon.png"
+      "icons/tx/icon.ico",
+      "icons/tx/icon.png"
     ],
     "windows": {
       "nsis": {

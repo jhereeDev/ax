@@ -520,7 +520,7 @@ impl Client {
             .map_err(|e| format!("The WSL helper did not start. {e}"))?;
         client.hello = serde_json::from_value(hello).map_err(|e| e.to_string())?;
         if client.hello.protocol != PROTOCOL {
-            return Err("The WSL helper does not match this version of AX.".into());
+            return Err("The WSL helper does not match this version of TX.".into());
         }
         Ok(client)
     }
@@ -1717,7 +1717,7 @@ pub mod helper {
                 let workspace=self.open_workspace(&Value::Null)?;
                 let distro=std::env::var("WSL_DISTRO_NAME").unwrap_or_default();
                 let peers=a.peers.into_iter().filter(|p|p.runtime==format!("wsl:{distro}")).take(8).collect();
-                if let Err(error)=crate::terminal_bridge::linux_base().and_then(|base|crate::terminal_bridge::attach(&base,a.id,workspace.root(),&profile,peers,&mut launch_args)){tools_warning=Some(format!("AX checkpoint tools unavailable: {error}"));}
+                if let Err(error)=crate::terminal_bridge::linux_base().and_then(|base|crate::terminal_bridge::attach(&base,a.id,workspace.root(),&profile,peers,&mut launch_args)){tools_warning=Some(format!("TX checkpoint tools unavailable: {error}"));}
             }
 
             let result = self.sessions.start_with_environment(

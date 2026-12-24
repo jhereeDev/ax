@@ -174,7 +174,7 @@ impl Session {
         command.env("TERM", "xterm-256color");
         // xterm.js renders 24-bit colour; without this CLIs reduce their palette.
         command.env("COLORTERM", "truecolor");
-        command.env("TERM_PROGRAM", "AX");
+        command.env("TERM_PROGRAM", "TX");
         #[cfg(windows)]
         if let Some(line) = &line {
             command.env(LAUNCH_VARIABLE, line);
