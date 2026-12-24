@@ -94,7 +94,7 @@ fn is_trash(name: &str) -> bool {
 
 fn refuse_trash(parts: &[&str]) -> Result<(), String> {
     if parts.iter().any(|p| is_trash(p)) {
-        return Err("The workspace trash is managed by AX.".into());
+        return Err("The workspace trash is managed by TX.".into());
     }
     Ok(())
 }
@@ -666,6 +666,35 @@ fn is_icon(bytes: &[u8]) -> bool {
 // Git staging
 
 /// Stage or unstage one path. Deleted files can be staged. Unstaging needs an initial commit.
+const CHANGED_SINCE_REVIEW: &str =
+    "The file changed after you opened this review. Check the new diff first.";
+
+/// Save text that has no file of its own into a new workspace Trash folder.
+fn keep_text(ws: &Workspace, literal: &str, text: &str) -> Result<String, String> {
+    let name = format!("{}.staged", literal.rsplit('/').next().unwrap_or("file"));
+    let bin = trash_directory(ws.root())?;
+    let unique = unique_name();
+    let slot = bin.join(&unique);
+    fs::create_dir(&slot).map_err(|e| describe("Could not prepare the workspace trash", e))?;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(slot.join(&name))
+        .map_err(|e| describe("Could not keep the staged version", e))?;
+    file.write_all(text.as_bytes())
+        .and_then(|_| file.sync_all())
+        .map_err(|e| describe("Could not keep the staged version", e))?;
+    Ok(format!("{TRASH}/{unique}/{name}"))
+}
+
+/// Stage exactly what was reviewed, or refuse.
+pub fn git_accept(ws: &Workspace, path: &str, expected: &str) -> Result<(), String> {
+    if ws.compare(path)?.review != expected {
+        return Err(CHANGED_SINCE_REVIEW.into());
+    }
+    git_stage(ws, path, true)
+}
+
 pub fn git_stage(ws: &Workspace, path: &str, staged: bool) -> Result<(), String> {
     let parts = components(path)?;
     refuse_trash(&parts)?;
@@ -694,6 +723,59 @@ pub fn git_stage(ws: &Workspace, path: &str, staged: bool) -> Result<(), String>
     git(ws.root(), &["rev-parse", "--verify", "--quiet", "HEAD"])
         .map_err(|_| "Unstaging requires a Git repository with an initial commit.")?;
     git(ws.root(), &["restore", "--staged", "--", &literal])
+}
+
+/// Put one file back to its HEAD version. The current content goes to the workspace Trash first, so
+/// a revert can always be undone. Returns the Trash path, or `None` when the file was deleted.
+pub fn git_revert(ws: &Workspace, path: &str, expected: &str) -> Result<Option<String>, String> {
+    let parts = components(path)?;
+    refuse_trash(&parts)?;
+    let literal = parts.join("/");
+    let status = ws
+        .changes()?
+        .into_iter()
+        .find(|c| c.path == literal)
+        .map(|c| c.status)
+        .ok_or("This file has no changes to revert.")?;
+    // The user approved a specific diff. An agent may have written or staged the file since then.
+    let seen = ws.compare(&literal)?;
+    if seen.review != expected {
+        return Err(CHANGED_SINCE_REVIEW.into());
+    }
+    // A staged version that differs from the file on disk exists nowhere else, so keep it as well.
+    let staged = ws
+        .staged(&literal)?
+        .filter(|text| *text != seen.current && *text != seen.original);
+    let staged = match staged {
+        Some(text) => Some(keep_text(ws, &literal, &text)?),
+        None => None,
+    };
+    let exists = fs::symlink_metadata(ws.root().join(&literal)).is_ok();
+    let untracked = status == "??";
+    let added = status.starts_with('A');
+    let kept = if exists { Some(trash(ws, path)?) } else { None };
+    let result = if untracked {
+        Ok(())
+    } else if added {
+        git(ws.root(), &["restore", "--staged", "--", &literal])
+    } else {
+        git(
+            ws.root(),
+            &["restore", "--source=HEAD", "--staged", "--worktree", "--", &literal],
+        )
+    };
+    if let Err(error) = result {
+        // Leave the user where they started when Git refuses.
+        if let Some(kept) = &kept {
+            if fs::symlink_metadata(ws.root().join(&literal)).is_err() {
+                let _ = move_new(&ws.root().join(kept), &ws.root().join(&literal));
+            } else {
+                return Err(format!("{error} Your version is kept at {kept}."));
+            }
+        }
+        return Err(error);
+    }
+    Ok(kept.or(staged))
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<(), String> {
@@ -1598,5 +1680,110 @@ mod tests {
             calls.recv_timeout(PATIENT).unwrap_err(),
             RecvTimeoutError::Disconnected
         );
+    }
+}
+
+#[cfg(test)]
+mod revert_tests {
+    use super::*;
+    fn run(root: &Path, args: &[&str]) {
+        assert!(Command::new("git").current_dir(root).args(args).status().unwrap().success());
+    }
+    fn repository(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ax-revert-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        run(&dir, &["init", "-q"]);
+        run(&dir, &["config", "user.email", "test@example.invalid"]);
+        run(&dir, &["config", "user.name", "Test"]);
+        run(&dir, &["config", "core.autocrlf", "false"]);
+        fs::write(dir.join("a [1].txt"), "before\n").unwrap();
+        fs::write(dir.join("gone.txt"), "gone\n").unwrap();
+        run(&dir, &["add", "."]);
+        run(&dir, &["-c", "core.hooksPath=/dev/null", "commit", "-qm", "fixture"]);
+        dir
+    }
+    #[test]
+    fn revert_restores_head_and_keeps_the_discarded_version() {
+        let dir = repository("basic");
+        let ws = Workspace::open(dir.to_str().unwrap()).unwrap();
+        fs::write(dir.join("a [1].txt"), "after\n").unwrap();
+        run(&dir, &["--literal-pathspecs", "add", "--", "a [1].txt"]);
+        let seen = ws.compare("a [1].txt").unwrap();
+        assert_eq!((seen.original.as_str(), seen.current.as_str()), ("before\n", "after\n"));
+        // A write after the review was opened must stop the revert.
+        fs::write(dir.join("a [1].txt"), "newer\n").unwrap();
+        assert!(git_revert(&ws, "a [1].txt", &seen.review).is_err());
+        assert!(git_accept(&ws, "a [1].txt", &seen.review).is_err());
+        assert_eq!(fs::read_to_string(dir.join("a [1].txt")).unwrap(), "newer\n");
+        let review = ws.compare("a [1].txt").unwrap().review;
+        let kept = git_revert(&ws, "a [1].txt", &review).unwrap().unwrap();
+        assert_eq!(fs::read_to_string(dir.join("a [1].txt")).unwrap(), "before\n");
+        assert_eq!(fs::read_to_string(dir.join(kept)).unwrap(), "newer\n");
+        assert!(ws.changes().unwrap().is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn revert_keeps_a_staged_version_and_notices_a_new_one() {
+        let dir = repository("index");
+        let ws = Workspace::open(dir.to_str().unwrap()).unwrap();
+        let write = |text: &str| fs::write(dir.join("gone.txt"), text).unwrap();
+        let trashed = || -> Vec<String> {
+            let mut found: Vec<String> = fs::read_dir(dir.join(TRASH))
+                .unwrap()
+                .flatten()
+                .filter(|e| e.path().is_dir())
+                .flat_map(|e| fs::read_dir(e.path()).unwrap().flatten())
+                .map(|e| fs::read_to_string(e.path()).unwrap())
+                .collect();
+            found.sort();
+            found
+        };
+        write("staged\n");
+        run(&dir, &["add", "gone.txt"]);
+        write("disk\n");
+        let review = ws.compare("gone.txt").unwrap().review;
+        // Another window stages something else while the text on disk stays the same.
+        write("other\n");
+        run(&dir, &["add", "gone.txt"]);
+        write("disk\n");
+        assert!(git_revert(&ws, "gone.txt", &review).is_err());
+        let review = ws.compare("gone.txt").unwrap().review;
+        git_revert(&ws, "gone.txt", &review).unwrap();
+        assert_eq!(trashed(), ["disk\n", "other\n"]);
+        assert_eq!(fs::read_to_string(dir.join("gone.txt")).unwrap(), "gone\n");
+        // Staged, then deleted from disk: the index held the only copy.
+        write("only\n");
+        run(&dir, &["add", "gone.txt"]);
+        fs::remove_file(dir.join("gone.txt")).unwrap();
+        let review = ws.compare("gone.txt").unwrap().review;
+        assert!(git_revert(&ws, "gone.txt", &review).unwrap().is_some());
+        assert_eq!(trashed(), ["disk\n", "only\n", "other\n"]);
+        // Accepting stages exactly the reviewed text.
+        write("good\n");
+        let review = ws.compare("gone.txt").unwrap().review;
+        git_accept(&ws, "gone.txt", &review).unwrap();
+        assert_eq!(ws.staged("gone.txt").unwrap().unwrap(), "good\n");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn revert_handles_new_staged_and_deleted_files() {
+        let dir = repository("kinds");
+        let ws = Workspace::open(dir.to_str().unwrap()).unwrap();
+        fs::write(dir.join("new.txt"), "new\n").unwrap();
+        fs::write(dir.join("staged.txt"), "staged\n").unwrap();
+        run(&dir, &["add", "staged.txt"]);
+        fs::remove_file(dir.join("gone.txt")).unwrap();
+        assert_eq!(ws.compare("gone.txt").unwrap().original, "gone\n");
+        let review = |path: &str| ws.compare(path).unwrap().review;
+        assert!(git_revert(&ws, "new.txt", &review("new.txt")).unwrap().is_some());
+        assert!(git_revert(&ws, "staged.txt", &review("staged.txt")).unwrap().is_some());
+        assert!(git_revert(&ws, "gone.txt", &review("gone.txt")).unwrap().is_none());
+        assert!(!dir.join("new.txt").exists() && !dir.join("staged.txt").exists());
+        assert_eq!(fs::read_to_string(dir.join("gone.txt")).unwrap(), "gone\n");
+        assert!(ws.changes().unwrap().is_empty());
+        assert!(git_revert(&ws, "a [1].txt", "").is_err());
+        assert!(ws.compare("../outside").is_err());
+        fs::remove_dir_all(dir).unwrap();
     }
 }

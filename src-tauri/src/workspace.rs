@@ -39,6 +39,15 @@ pub struct Change {
     pub path: String,
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct Comparison {
+    pub original: String,
+    pub current: String,
+    pub status: String,
+    /// Identifies exactly what was reviewed: HEAD, the staged entry and the text on disk.
+    pub review: String,
+}
+
 impl Workspace {
     pub fn open(path: &str) -> Result<Self, String> {
         let root = fs::canonicalize(path).map_err(|e| e.to_string())?;
@@ -206,6 +215,72 @@ impl Workspace {
             "--",
             relative,
         ])
+    }
+
+    /// The checked-out branch, or a short commit id when HEAD is detached.
+    pub fn branch(&self) -> Result<String, String> {
+        self.git(&["symbolic-ref", "--short", "-q", "HEAD"])
+            .or_else(|_| self.git(&["rev-parse", "--short", "HEAD"]))
+            .map(|s| s.trim().to_owned())
+    }
+
+    /// The staged text of a file, or `None` when it is not in the index.
+    pub fn staged(&self, literal: &str) -> Result<Option<String>, String> {
+        if self.git(&["ls-files", "--stage", "--", literal])?.is_empty() {
+            return Ok(None);
+        }
+        self.git(&["show", "--no-ext-diff", "--no-textconv", &format!(":./{literal}")])
+            .map(Some)
+    }
+
+    /// Both sides of a change: the text at HEAD and the text on disk. A missing side is empty.
+    pub fn compare(&self, relative: &str) -> Result<Comparison, String> {
+        let literal = relative.replace('\\', "/");
+        let status = self
+            .changes()?
+            .into_iter()
+            .find(|c| c.path == literal)
+            .map(|c| c.status)
+            .unwrap_or_else(|| "  ".into());
+        let added = status == "??" || status.starts_with('A');
+        let deleted = status.contains('D');
+        // `changes` returned this exact path, or Git resolves it inside this folder only.
+        if Path::new(relative)
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+        {
+            return Err("Compare requires a workspace-relative path.".into());
+        }
+        let original = if added {
+            String::new()
+        } else {
+            self.git(&["show", "--no-ext-diff", "--no-textconv", &format!("HEAD:./{literal}")])?
+        };
+        if original.contains('\0') {
+            return Err("Binary files cannot be compared.".into());
+        }
+        let current = if deleted && !self.root.join(relative).exists() {
+            String::new()
+        } else {
+            self.read(relative)?
+        };
+        // Unlike `original`, these also change when only the staged entry or its mode does.
+        let staged = self.git(&["ls-files", "--stage", "--", &literal])?;
+        let mut hash = <sha2::Sha256 as sha2::Digest>::new();
+        for part in [&status, &original, &staged, &current] {
+            sha2::Digest::update(&mut hash, (part.len() as u64).to_le_bytes());
+            sha2::Digest::update(&mut hash, part.as_bytes());
+        }
+        let review = sha2::Digest::finalize(hash)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        Ok(Comparison {
+            original,
+            current,
+            status,
+            review,
+        })
     }
 
     fn git(&self, args: &[&str]) -> Result<String, String> {

@@ -51,9 +51,9 @@ for ecosystem,name,version,license,source,directory,files in sorted(packages):
         references.append(label+' -> '+key)
     if not references:missing.append(f'{ecosystem}: {name} {version} ({license})')
     entries.append(f'{ecosystem}: {name} {version}\nDeclared license: {license}\nSource: {source}\nNotices: '+('; '.join(references) or 'No separate notice file in fetched package; consult source.')+'\n')
-header='''AX third-party notices
+header='''TX third-party notices
 
-AX source is MIT licensed. Dependencies retain their respective licenses.
+TX source is MIT licensed. Dependencies retain their respective licenses.
 This inventory is generated from locked npm packages and Cargo metadata. It
 includes platform-specific and build dependencies, not just shipped runtime code.
 License alternatives are recorded as declared upstream; the MIT/Apache options

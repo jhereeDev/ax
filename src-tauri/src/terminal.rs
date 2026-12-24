@@ -160,7 +160,7 @@ impl Session {
         let line = if let Some(path)=&resolved {
             let path=dunce::simplified(path).to_string_lossy();
             if path.contains(['%','!','^','&','|','<','>','"','\r','\n']){return Err("Unsupported character in account executable path.".into());}
-            Some(format!("\"{path}\"{} & exit\r",quote_args(args)?))
+            Some(host_command(&format!("\"{path}\""),args)?)
         }else{launch_line(profile, args)?};
         #[cfg(windows)]
         let mut command = profile_command(profile, args)?;
@@ -172,6 +172,13 @@ impl Session {
         }
         command.cwd(dunce::simplified(cwd));
         command.env("TERM", "xterm-256color");
+        // xterm.js renders 24-bit colour; without this CLIs reduce their palette.
+        command.env("COLORTERM", "truecolor");
+        command.env("TERM_PROGRAM", "TX");
+        #[cfg(windows)]
+        if let Some(line) = &line {
+            command.env(LAUNCH_VARIABLE, line);
+        }
         // cmd must not search a repository for an executable before searching PATH.
         command.env("NoDefaultCurrentDirectoryInExePath", "1");
         #[cfg(windows)]
@@ -263,8 +270,8 @@ impl Session {
         #[cfg(windows)]
         {
             // /D disables cmd AutoRun. Only launch the selected workload AFTER job assignment.
-            if let Some(line) = line {
-                session.input.write(&line)?;
+            if line.is_some() {
+                session.input.write(HOST_LINE)?;
             }
         }
         Ok(session)
@@ -684,7 +691,26 @@ fn quote_args(args: &[String]) -> Result<String, String> {
     Ok(line)
 }
 
-/// The line typed into the supervised cmd host. None leaves the host itself as the terminal.
+/// Carries the launch command, so that a long one is not typed and shown in the terminal.
+#[cfg(any(windows, test))]
+const LAUNCH_VARIABLE: &str = "AX_LAUNCH";
+/// What is typed instead. cmd expands the variable before it parses the line, so the command is
+/// parsed exactly as if it had been typed, and the program does not inherit the variable.
+#[cfg(any(windows, test))]
+const HOST_LINE: &str = "cls&set \"AX_LAUNCH=\"&%AX_LAUNCH%\r";
+
+/// `program` is already quoted where needed.
+#[cfg(any(windows, test))]
+fn host_command(program: &str, args: &[String]) -> Result<String, String> {
+    let line = format!("{program}{} & exit", quote_args(args)?);
+    // cmd truncates longer input, which could cut a quoted argument open.
+    if line.encode_utf16().count() + HOST_LINE.len() > 8000 {
+        return Err("Profile arguments are too long for one command line.".into());
+    }
+    Ok(line)
+}
+
+/// The command run by the supervised cmd host. None leaves the host itself as the terminal.
 #[cfg(any(windows, test))]
 pub(crate) fn launch_line(profile: &str, args: &[String]) -> Result<Option<String>, String> {
     let program = match profile {
@@ -696,12 +722,7 @@ pub(crate) fn launch_line(profile: &str, args: &[String]) -> Result<Option<Strin
         "cmd" => "cmd.exe /D /Q",
         _ => return Err("Unsupported profile.".into()),
     };
-    let line = format!("{program}{} & exit\r", quote_args(args)?);
-    // cmd truncates longer input, which could cut a quoted argument open.
-    if line.encode_utf16().count() > 8000 {
-        return Err("Profile arguments are too long for one command line.".into());
-    }
-    Ok(Some(line))
+    host_command(program, args).map(Some)
 }
 
 fn profile_command(profile: &str, args: &[String]) -> Result<CommandBuilder, String> {
@@ -948,18 +969,18 @@ mod tests {
     #[test]
     fn arguments_are_quoted_for_cmd_and_batch_launchers() {
         let line = |profile, args: &[&str]| launch_line(profile, &strings(args)).unwrap();
-        // Without arguments the launch is exactly what earlier versions typed.
+        // Without arguments the launch is exactly what earlier versions ran.
         assert_eq!(line("cmd", &[]), None);
-        assert_eq!(line("claude", &[]).unwrap(), "claude & exit\r");
-        assert_eq!(line("codex", &[]).unwrap(), "codex & exit\r");
+        assert_eq!(line("claude", &[]).unwrap(), "claude & exit");
+        assert_eq!(line("codex", &[]).unwrap(), "codex & exit");
         assert_eq!(
             line("powershell", &[]).unwrap(),
-            "powershell.exe -NoLogo -NoProfile & exit\r"
+            "powershell.exe -NoLogo -NoProfile & exit"
         );
-        assert_eq!(line("codex", &["--yolo"]).unwrap(), "codex --yolo & exit\r");
+        assert_eq!(line("codex", &["--yolo"]).unwrap(), "codex --yolo & exit");
         assert_eq!(
             line("claude", &["--dangerously-skip-permissions"]).unwrap(),
-            "claude --dangerously-skip-permissions & exit\r"
+            "claude --dangerously-skip-permissions & exit"
         );
         for (arg, quoted) in [
             ("a&calc", r#""a&calc""#),
@@ -977,12 +998,12 @@ mod tests {
         ] {
             assert_eq!(
                 line("claude", &[arg]).unwrap(),
-                format!("claude {quoted} & exit\r")
+                format!("claude {quoted} & exit")
             );
         }
         assert_eq!(
             line("cmd", &["/K", r"C:\a b\dev.bat"]).unwrap(),
-            "cmd.exe /D /Q /K \"C:\\a b\\dev.bat\" & exit\r"
+            "cmd.exe /D /Q /K \"C:\\a b\\dev.bat\" & exit"
         );
     }
 
@@ -1126,6 +1147,53 @@ mod tests {
         session.stop().unwrap();
         let out = std::fs::read_to_string(f.path("out")).unwrap();
         assert_eq!(out.lines().collect::<Vec<_>>(), TRICKY);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn launch_command_is_neither_shown_nor_inherited() {
+        let f = Fixture::new("quiet");
+        let port = Arc::new(Mutex::new(None::<InputPort>));
+        let (saved, reader_port) = (port.clone(), port.clone());
+        let seen = Arc::new(Mutex::new(Vec::<u8>::new()));
+        let shown = seen.clone();
+        let queries = Mutex::new(test_support::CursorQueries::default());
+        let mut session = Session::start_with_args(
+            1,
+            "cmd",
+            &strings(&["/C", "if defined AX_LAUNCH (echo LEAKED) else (echo CLEAN)&pause"]),
+            &f.0,
+            24,
+            200,
+            move |p| *saved.lock().unwrap() = Some(p),
+            move |event| {
+                if let Output::Data(bytes) = event {
+                    let input = reader_port.lock().unwrap().clone().unwrap();
+                    for _ in 0..queries.lock().unwrap().feed(&bytes) {
+                        let _ = input.write("\x1b[1;1R");
+                    }
+                    input.ack(bytes.len());
+                    shown.lock().unwrap().extend(bytes);
+                }
+                true
+            },
+        )
+        .unwrap();
+        // cmd also puts the running command in the window title, which is not terminal text.
+        let text = || {
+            let raw = String::from_utf8_lossy(&seen.lock().unwrap()).into_owned();
+            let mut parts = raw.split("\x1b]");
+            let first = parts.next().unwrap_or_default().to_owned();
+            parts.fold(first, |text, part| {
+                text + part.split_once('\x07').map_or("", |(_, rest)| rest)
+            })
+        };
+        wait_until("command output", || {
+            text().contains("CLEAN") || text().contains("LEAKED")
+        });
+        session.stop().unwrap();
+        assert!(!text().contains("LEAKED"), "{}", text());
+        assert!(!text().contains("if defined"), "{}", text());
     }
 
     /// npm installs both agents as batch files, which parse their arguments a second time.

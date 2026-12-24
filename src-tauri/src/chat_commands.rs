@@ -80,7 +80,7 @@ pub async fn chat_turn(
         if let Some((distro, _)) = remote {
             // Chat can be the first agent action in a fresh application profile.
             // Recovery remains strict about missing storage for existing workflows.
-            let directory = core.directory.join("runs");
+            let directory = core.own.join("runs");
             std::fs::create_dir_all(&directory)
                 .map_err(|e| format!("Could not create chat run storage: {e}"))?;
             let helper = std::fs::read(

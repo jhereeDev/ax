@@ -6,6 +6,7 @@ pub mod settings;
 pub mod terminal;
 pub mod workspace;
 pub mod wsl;
+pub mod windows;
 
 pub mod agent_process;
 pub mod agent_accounts;

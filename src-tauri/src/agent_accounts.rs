@@ -292,6 +292,19 @@ impl Registry {
             secrets: Mutex::new(HashMap::new()),
         })
     }
+    /// Serializes threads and, through the lock file, other TX windows.
+    fn guard(&self) -> Result<(std::sync::MutexGuard<'static, ()>, fs::File), String> {
+        let guard = WRITES.lock().map_err(|_| "Account lock failed")?;
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(self.directory.join("accounts.lock"))
+            .map_err(|_| "Cannot open the account lock")?;
+        fs2::FileExt::lock_exclusive(&file).map_err(|_| "Account lock failed")?;
+        Ok((guard, file))
+    }
     fn read(&self) -> Result<Stored, String> {
         let path = self.directory.join("accounts.json");
         if !regular(&path)? {
@@ -339,12 +352,12 @@ impl Registry {
         })
     }
     pub fn list(&self) -> Result<AccountList, String> {
-        let _guard = WRITES.lock().map_err(|_| "Account lock failed")?;
+        let _guard = self.guard()?;
         self.view(self.read()?)
     }
     pub fn save(&self, account: Account, expected_revision: u64) -> Result<AccountList, String> {
         validate(&account)?;
-        let _guard = WRITES.lock().map_err(|_| "Account lock failed")?;
+        let _guard = self.guard()?;
         let mut s = self.read()?;
         if s.revision != expected_revision {
             return Err("Accounts changed; reload before saving".into());
@@ -373,7 +386,7 @@ impl Registry {
     }
     pub fn delete(&self, id: &str, expected_revision: u64) -> Result<AccountList, String> {
         check_id(id)?;
-        let _guard = WRITES.lock().map_err(|_| "Account lock failed")?;
+        let _guard = self.guard()?;
         let mut s = self.read()?;
         if s.revision != expected_revision {
             return Err("Accounts changed; reload before deleting".into());
@@ -468,7 +481,7 @@ impl Registry {
         if secret.is_empty() || secret.len() > 16384 || secret.chars().any(char::is_control) {
             return Err("Invalid API key".into());
         }
-        let _guard = WRITES.lock().map_err(|_| "Account lock failed")?;
+        let _guard = self.guard()?;
         if !self
             .read()?
             .accounts
@@ -493,7 +506,7 @@ impl Registry {
     }
     pub fn get_secret(&self, id: &str) -> Result<Option<String>, String> {
         check_id(id)?;
-        let _guard = WRITES.lock().map_err(|_| "Account lock failed")?;
+        let _guard = self.guard()?;
         if !self
             .read()?
             .accounts
@@ -528,7 +541,7 @@ impl Registry {
     }
     pub fn delete_secret(&self, id: &str) -> Result<(), String> {
         check_id(id)?;
-        let _guard = WRITES.lock().map_err(|_| "Account lock failed")?;
+        let _guard = self.guard()?;
         self.bump_revision(id)?;
         self.remove_secret(id)
     }
@@ -812,7 +825,13 @@ mod tests {
         r.put_secret("personal", "session-only").unwrap();
         let reopened = Registry::open(r.directory.clone()).unwrap();
         assert!(reopened.get_secret("personal").unwrap().is_none());
-        assert_eq!(fs::read_dir(&r.directory).unwrap().count(), 1);
+        for entry in fs::read_dir(&r.directory).unwrap() {
+            let entry = entry.unwrap();
+            assert!(["accounts.json", "accounts.lock"]
+                .contains(&entry.file_name().to_str().unwrap()));
+            assert!(!String::from_utf8_lossy(&fs::read(entry.path()).unwrap())
+                .contains("session-only"));
+        }
         fs::remove_dir_all(r.directory).unwrap();
     }
     #[test]

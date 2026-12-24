@@ -20,6 +20,16 @@ export function createExplorer(host: HTMLElement, options: {
       row.querySelector('[role=treeitem]')?.setAttribute('aria-selected', String(active));
     }
   }
+  let marks = new Map<string,string>();
+  /** Git state per file; folders show a dot when something inside changed. */
+  function paintMarks() {
+    const folders = new Set<string>();
+    for (const path of marks.keys()) for (let i = path.lastIndexOf('/'); i > 0; i = path.lastIndexOf('/', i - 1)) folders.add(path.slice(0, i));
+    for (const row of host.querySelectorAll<HTMLElement>('.tree-row')) {
+      const path = row.dataset.path!.replaceAll('\\', '/'), mark = marks.get(path) ?? (folders.has(path) ? 'inside' : '');
+      if (mark) row.dataset.change = mark; else delete row.dataset.change;
+    }
+  }
   async function render(path = base) {
     base = path; const ticket = ++generation;
     const focused = host.contains(document.activeElement) ? pathOf(document.activeElement) : undefined;
@@ -64,7 +74,7 @@ export function createExplorer(host: HTMLElement, options: {
     await folder(fragment, path, 0);
     if (ticket !== generation) return;
     const restoreFocus=host.contains(document.activeElement);
-    host.replaceChildren(fragment); paintSelection(); host.removeAttribute('aria-busy');
+    host.replaceChildren(fragment); paintSelection(); paintMarks(); host.removeAttribute('aria-busy');
     const items=[...host.querySelectorAll<HTMLButtonElement>('[role=treeitem]')];
     let wanted=focused??roving;let target=items.find(item=>pathOf(item)===wanted);
     while(!target&&wanted.includes('/')){wanted=wanted.slice(0,wanted.lastIndexOf('/'));target=items.find(item=>pathOf(item)===wanted);}
@@ -73,7 +83,7 @@ export function createExplorer(host: HTMLElement, options: {
     if(items.length)host.removeAttribute('tabindex');
     if(total>=3000){const note=document.createElement('p');note.className='tree-note';note.textContent='Explorer limited to 3,000 visible entries.';host.append(note);}
   }
-  return { setActive(path:string) { selected=path;paintSelection(); }, refresh(path=base) {cache.clear();return render(path);}, paths:()=>[...cache.values()].flatMap(v=>v.entries.map(e=>e.path)), reset() { generation++; cache.clear();expanded.clear(); selected='';roving=''; base='';host.replaceChildren();host.removeAttribute('aria-busy'); },
+  return { setChanges(changes:{path:string;status:string}[]) { marks=new Map(changes.map(c=>[c.path,c.status.includes('D')?'deleted':c.status==='??'||c.status.startsWith('A')?'added':'modified']));paintMarks(); }, setActive(path:string) { selected=path;paintSelection(); }, refresh(path=base) {cache.clear();return render(path);}, paths:()=>[...cache.values()].flatMap(v=>v.entries.map(e=>e.path)), reset() { generation++; cache.clear();expanded.clear(); selected='';roving=''; base='';host.replaceChildren();host.removeAttribute('aria-busy'); },
     toggle(path:string) { expanded.has(path)?expanded.delete(path):expanded.add(path); return render(); },
     expanded: (path:string)=>expanded.has(path), collapse() { expanded.clear(); return render(); },
     reveal(path:string) { let p=path; while(p.includes('/')) { p=p.slice(0,p.lastIndexOf('/')); expanded.add(p); } return render(); },

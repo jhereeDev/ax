@@ -1,7 +1,7 @@
 [package]
 autobins = false
 name = "lean-ide"
-version = "0.6.1"
+version = "0.7.1"
 description = "A Windows coding workspace for real AI CLI terminals"
 license = "MIT"
 repository = "https://github.com/jhereeDev/ax"
@@ -23,7 +23,7 @@ required-features = ["bridge"]
 [features]
 bridge = []
 default = ["desktop"]
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-single-instance"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog"]
 custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
@@ -38,7 +38,6 @@ fs2 = "0.4"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 tauri = { version = "2", optional = true , features = [] }
 tauri-plugin-dialog = { version = "2", optional = true }
-tauri-plugin-single-instance = { version = "2", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

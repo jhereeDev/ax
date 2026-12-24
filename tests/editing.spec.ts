@@ -57,7 +57,7 @@ test('external conflict and refresh preserve edits; dirty workspace switch is bl
   await page.evaluate(() => { (window as any).files['hello.ts'] = '// agent'; });
   await page.keyboard.press('Control+s'); await expect(page.locator('#notice')).toContainText('Nothing was saved');
   await page.locator('#explorer-options-toggle').click();await page.locator('#refresh').click(); await expect(page.locator('.cm-content')).toContainText('// mine');
-  await action(page,'open-workspace'); await expect(page.locator('#notice')).toContainText('Save or close modified');
+  await action(page,'open-workspace'); await expect(page.locator('#leave-dialog')).toContainText('hello.ts has unsaved changes'); await page.locator('#leave-cancel').click();
   await page.getByRole('button', { name: 'Close hello.ts', exact: true }).click(); await page.locator('#discard-no').click();
   await expect(page.locator('.cm-content')).toContainText('// mine');
 });

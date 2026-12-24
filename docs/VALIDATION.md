@@ -1,6 +1,23 @@
 # Validation and remaining work
 
-AX is an experimental preview, not a production assurance claim.
+TX (formerly AX) is an experimental preview, not a production assurance claim.
+
+## 0.7.1
+
+- Windows AI terminals no longer show AX's launch command. It is passed in an environment variable that is cleared before the program starts; the existing ConPTY test with awkward arguments covers the new path.
+- Launch AIs pressed while a project is loading now waits instead of doing nothing, and a window opened for one project avoids storage that still holds another project's drafts.
+- 206 browser tests; Linux Rust 231 core and one integration; Windows Rust 197 core and four desktop tests (four ignored). The native Windows and WSL checks described for 0.7.0 passed again.
+
+## 0.7.0
+
+- 204 browser tests passed with mocked native IPC, including software-rendered WebGL and recovery from a lost graphics context.
+- Linux Rust: 231 core tests and one integration test passed, with six helper-test ignores. Windows Rust tests were first rerun for 0.7.1.
+- An isolated Windows 11 debug build passed with real windows, ConPTY and WSL terminals and fake CLIs: two projects in two processes, closing and switching projects, a WSL project after a Windows one, review and revert with CRLF, launching two accounts, a selection arriving as one paste without Enter, an account locked against deletion by another window, and an unsaved draft recovered after a window was killed.
+- On one machine with a 165 Hz display and an RTX 4060, one terminal printing 20,000 lines kept a 6.2 ms 95th-percentile frame time. This is a single measurement, not a benchmark against other terminals.
+
+AI status is a reading of what each CLI shows. Codex's working title and both CLIs' question prompts were taken from the installed programs. Claude's working marker was not observed during a real task, so treat **Working** for Claude as unconfirmed. Send selection checks for a visible message box, but a CLI can open a prompt between that check and the paste.
+
+Up to 16 windows can be open. Terminal checkpoints are shared between windows and capped, so the least recently updated leave first. Files that cannot be shown as text, including links, cannot be reverted from the review. Two windows can use one account at the same time; how each provider's CLI handles that is up to the CLI.
 
 ## 0.6 baseline
 

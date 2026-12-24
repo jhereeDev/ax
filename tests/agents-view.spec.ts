@@ -27,15 +27,15 @@ test('refresh never chooses an account for a custom role or restores a cleared s
 test('ordered backups survive template reload and clear on primary change',async({page})=>{
  await page.evaluate(async()=>{const w=window as any;w.accounts=[...w.accounts,{...w.accounts[0],id:'extra'},{...w.accounts[0],id:'linux',runtime:'wsl:Arch'}];await w.panel.refresh();});
  const role=page.locator('.agents-step').first();
- await role.locator('summary').click();
+ await role.locator('.agents-backups > summary').click();
  const add=role.getByLabel('Add backup');
  await expect(add.locator('option')).toHaveCount(3);
  await add.selectOption('r');
  await add.selectOption('extra');
  await role.getByText('Earlier').last().click();
- await page.locator('#agents-save-workflow').click();
+ await page.locator('.agents-saved > summary').click();await page.locator('#agents-save-workflow').click();
  await role.getByLabel('Account',{exact:true}).selectOption('r');
- await expect(role.locator('summary')).toContainText('(0)');
+ await expect(role.locator('.agents-backups > summary')).toContainText('(0)');
  await page.getByLabel('Saved workflows').selectOption({index:0});
  await page.getByLabel('Saved workflows').selectOption({index:1});
  await page.locator('#agents-task').fill('Make changes');

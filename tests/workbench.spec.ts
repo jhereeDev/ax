@@ -5,7 +5,7 @@ test('browser preview is honest and loads no terminal/editor before use', async 
   const requests: string[] = []; page.on('request', r => requests.push(r.url()));
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'AX' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'TX' })).toBeVisible();
   await expect(page.locator('#notice')).toContainText('Browser preview');
   await expect(page.getByRole('button', { name: 'Start session' })).toBeDisabled();
   await page.getByRole('button', { name: 'Open a workspace' }).click();
@@ -81,7 +81,7 @@ test('workspace, source, Git and terminal lifecycle with mocked IPC', async ({ p
   await expect(page.locator('.xterm')).toHaveCount(2); // Cancelled tab and new independent session.
   expect(await page.evaluate(() => (window as any).calls.filter((c: any) => c.command === 'windows_build_number').length)).toBe(2);
   await expect(page.locator('#session-state')).toHaveText('Running');
-  await expect(page.locator('#open-folder')).toBeDisabled();
+  await expect(page.locator('#open-folder')).toBeEnabled(); // Leaving asks first; see projects.spec.ts.
   await expect.poll(async () => page.evaluate(() => (window as any).calls.some((c: any) => c.command === 'terminal_ack'))).toBe(true);
   await page.evaluate(() => {
     const w = window as any;
