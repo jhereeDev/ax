@@ -2,7 +2,14 @@
 
 TX (formerly AX) is an experimental preview, not a production assurance claim.
 
-## 0.7.1
+## TX 0.7.1 rename and packaging
+
+- The TX installer was built from `fec0a37`; later release commits update documentation and repository metadata only.
+- Frontend build and 206 browser tests passed; five workbench tests passed again after the icon change. Linux Rust passed serially: 231 core and one integration, six ignores. A parallel run failed the unlinked-executable and crashed-window recovery tests; parallel instability remains unresolved.
+- The musl helper and Windows production installer built successfully. Extracted helper and four notice files matched their inputs; the executable differed only by Tauri's expected three-byte bundle marker. Executable metadata and embedded icon identify TX.
+- A separate debug Windows app with a disposable identity passed native title, welcome/status text, icon loading and clean exit. This is not a run of the shipped executable. Installation, upgrade/migration and real accounts remain untested for TX; Windows Rust tests were not rerun for the rename.
+
+## AX 0.7.1 baseline
 
 - Windows AI terminals no longer show AX's launch command. It is passed in an environment variable that is cleared before the program starts; the existing ConPTY test with awkward arguments covers the new path.
 - Launch AIs pressed while a project is loading now waits instead of doing nothing, and a window opened for one project avoids storage that still holds another project's drafts.

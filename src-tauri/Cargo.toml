@@ -4,7 +4,7 @@ name = "lean-ide"
 version = "0.7.1"
 description = "A Windows coding workspace for real AI CLI terminals"
 license = "MIT"
-repository = "https://github.com/jhereeDev/ax"
+repository = "https://github.com/jhereeDev/tx"
 edition = "2021"
 
 [lib]
